@@ -1,0 +1,2 @@
+# 仅本地 wrangler dev 使用。生产环境的会话密钥由 GitHub Actions 自动生成。
+SESSION_SECRET=local-dev-only-change-me

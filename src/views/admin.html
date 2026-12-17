@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI 客服后台</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    :root{--bg:#f4f6f8;--surface:#fff;--border:#d1d5db;--accent:#2563eb;--green:#16a34a;--red:#dc2626;--yellow:#d97706;--text:#111827;--muted:#6b7280;--radius:8px;}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'Segoe UI','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+    .shell{display:flex;min-height:100vh;}
+    .sidebar{width:200px;background:var(--surface);border-right:1px solid var(--border);padding:20px 0;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;box-shadow:2px 0 4px rgba(0,0,0,0.05);}
+    .sidebar-logo{padding:0 16px 16px;border-bottom:1px solid var(--border);margin-bottom:12px;}
+    .sidebar-logo h2{font-size:15px;font-weight:600;}
+    .sidebar-logo p{font-size:11px;color:var(--muted);margin-top:2px;}
+    .nav-item{display:flex;align-items:center;gap:8px;padding:9px 16px;cursor:pointer;color:var(--muted);font-size:13px;transition:all .15s;border-left:3px solid transparent;text-decoration:none;}
+    .nav-item i{font-size:14px;width:18px;text-align:center;}
+    .nav-item:hover{background:#f9fafb;color:var(--text);}
+    .nav-item.active{background:#eff6ff;color:var(--accent);border-left-color:var(--accent);font-weight:500;}
+    .nav-sep{height:1px;background:var(--border);margin:10px 12px;}
+    .main{flex:1;padding:28px;overflow-y:auto;}
+    .page{display:none;}.page.active{display:block;}
+    .page-title{font-size:20px;font-weight:600;margin-bottom:4px;}
+    .page-title i{margin-right:8px;color:var(--accent);}
+    .card-title{font-size:14px;font-weight:600;margin-bottom:14px;}
+    .card-title i{margin-right:6px;}
+    .page-sub{font-size:13px;color:var(--muted);margin-bottom:24px;}
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,0.05);}
+    .status-bar{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;}
+    .sc{flex:1;min-width:140px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;box-shadow:0 1px 2px rgba(0,0,0,0.05);}
+    .sc .lb{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+    .badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:500;}
+    .bok{background:#dcfce7;color:var(--green);}
+    .bwarn{background:#fef3c7;color:var(--yellow);}
+    .berr{background:#fee2e2;color:var(--red);}
+    .boff{background:#f3f4f6;color:var(--muted);}
+    .bbal{background:#fee2e2;color:var(--red);}
+    .alert-bal{background:#fef3c7;border:1px solid #fbbf24;border-radius:6px;padding:10px 14px;color:#92400e;margin-bottom:16px;font-size:13px;display:none;}
+    .fg{display:grid;grid-template-columns:160px 1fr;gap:12px 16px;align-items:center;}
+    label{font-size:13px;color:var(--muted);}
+    input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;padding:9px 12px;background:#fff;border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;outline:none;}
+    input:focus,select:focus,textarea:focus{border-color:var(--accent);}
+    textarea{min-height:100px;resize:vertical;}
+    input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
+    .btn{border:0;padding:9px 18px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;}
+    .btn:hover{opacity:.85;}
+    .bp{background:var(--accent);color:#fff;}
+    .bt{background:#059669;color:#fff;}
+    .br{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;}
+    .tip{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;}
+    .tip code{background:#f3f4f6;padding:2px 5px;border-radius:3px;color:var(--accent);}
+    .flash{padding:10px 14px;border-radius:6px;margin-bottom:16px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:13px;display:none;}
+    .inline{display:flex;align-items:center;gap:8px;}
+    .fz{border:2px dashed var(--border);border-radius:var(--radius);padding:24px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer;}
+    .fz:hover{border-color:var(--accent);color:var(--text);}
+    table{width:100%;border-collapse:collapse;font-size:13px;}
+    tr{border-bottom:1px solid var(--border);}
+    tr:last-child{border-bottom:none;}
+    th{text-align:left;padding:8px 6px;color:var(--muted);font-weight:500;}
+    td{padding:10px 6px;}
+    @media(max-width:700px){.shell{flex-direction:column;}.sidebar{width:100%;height:auto;position:static;}.fg{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar">
+    <div class="sidebar-logo"><h2><i class="fas fa-headset"></i> AI 客服系统</h2><p>后台管理</p></div>
+    <a class="nav-item active" href="#" onclick="nav('overview');return false;"><i class="fas fa-chart-line"></i> 概览</a>
+    <a class="nav-item" href="#" onclick="nav('ai');return false;"><i class="fas fa-robot"></i> AI 配置</a>
+    <a class="nav-item" href="#" onclick="nav('wechat');return false;"><i class="fab fa-weixin"></i> 微信公众号</a>
+    <a class="nav-item" href="#" onclick="nav('douyin');return false;"><i class="fab fa-tiktok"></i> 抖店客服</a>
+    <a class="nav-item" href="#" onclick="nav('h5');return false;"><i class="fas fa-globe"></i> H5 网页接入</a>
+    <a class="nav-item" href="#" onclick="nav('telegram');return false;"><i class="fab fa-telegram"></i> Telegram 桥接</a>
+    <div class="nav-sep"></div>
+    <a class="nav-item" href="#" onclick="nav('kb');return false;"><i class="fas fa-book"></i> 知识库</a>
+    <a class="nav-item" href="#" onclick="nav('intent');return false;"><i class="fas fa-bullseye"></i> 意图规则</a>
+    <div class="nav-sep"></div>
+    <a class="nav-item" href="/logout"><i class="fas fa-sign-out-alt"></i> 退出登录</a>
+  </nav>
+  <div class="main">
+    <div class="flash" id="flash"><i class="fas fa-info-circle"></i> <span id="flash-text"></span></div>
+    <div class="alert-bal" id="balance-alert"><i class="fas fa-exclamation-triangle"></i> 警告：AI 账户余额不足，请尽快充值。</div>
+
+    <div class="page active" id="page-overview">
+      <div class="page-title"><i class="fas fa-chart-line"></i> 系统概览</div>
+      <div class="page-sub">查看当前 API 状态与各平台配置情况</div>
+      <div class="status-bar">
+        <div class="sc"><div class="lb">API 状态</div><span class="badge boff" id="api-status-badge">unknown</span></div>
+        <div class="sc"><div class="lb">状态说明</div><div id="api-status-message" style="font-size:13px;margin-top:6px;"></div></div>
+        <div class="sc"><div class="lb">最近检测</div><div id="api-status-time" style="font-size:12px;margin-top:6px;"></div></div>
+        <div class="sc"><div class="lb">AI 开关</div><span class="badge boff" id="ai-switch-badge"></span></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-link"></i> Webhook 地址列表</div>
+        <table>
+          <tr><th style="width:120px;">平台</th><th>URL</th><th style="width:80px;">方法</th></tr>
+          <tr><td><i class="fab fa-weixin" style="color:#07c160;margin-right:6px;"></i>微信公众号</td><td><code>/wechat</code></td><td>GET/POST</td></tr>
+          <tr><td><i class="fab fa-tiktok" style="margin-right:6px;"></i>抖店客服</td><td><code>/douyin</code></td><td>POST</td></tr>
+          <tr><td><i class="fas fa-globe" style="color:var(--accent);margin-right:6px;"></i>H5 网页</td><td><code>/api/web_chat</code></td><td>POST</td></tr>
+          <tr><td><i class="fab fa-telegram" style="color:#229ED9;margin-right:6px;"></i>Telegram</td><td><code>/telegram/webhook</code></td><td>POST</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-cog"></i> 当前配置概要</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;font-size:13px;">
+          <div><span style="color:var(--muted)">服务商：</span><span id="sum-provider"></span></div>
+          <div><span style="color:var(--muted)">模型：</span><span id="sum-model"></span></div>
+          <div><span style="color:var(--muted)">微信 Token：</span><span id="sum-wechat"></span></div>
+          <div><span style="color:var(--muted)">抖店 Key：</span><span id="sum-douyin"></span></div>
+          <div><span style="color:var(--muted)">Telegram：</span><span id="sum-telegram"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page-ai">
+      <div class="page-title"><i class="fas fa-robot"></i> AI 接口配置</div>
+      <div class="page-sub">设置 AI 模型接口，支持 DashScope 和 OpenAI 兼容接口</div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-key"></i> 模型配置</div>
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>AI 开关</label>
+            <div class="inline"><input type="hidden" name="ai_enabled" value="" /><input type="checkbox" id="aie" name="ai_enabled" /><label for="aie" style="color:var(--text);cursor:pointer;">开启自动回答</label></div>
+            <label>服务商</label>
+            <select name="provider">
+              <option value="dashscope">DashScope（通义千问）</option>
+              <option value="openai_compatible">OpenAI 兼容接口</option>
+            </select>
+            <label>API Key</label>
+            <input name="api_key" placeholder="填写真实 API Key" />
+            <label>模型名</label>
+            <input name="model" placeholder="如 qwen-plus / deepseek-chat" />
+            <label>API Base</label>
+            <input name="api_base" placeholder="如 https://api.deepseek.com" />
+            <label>长期记忆开关</label>
+            <div class="inline"><input type="hidden" name="memory_enabled" value="" /><input type="checkbox" id="memen" name="memory_enabled" /><label for="memen" style="color:var(--text);cursor:pointer;">开启会话长期摘要记忆</label></div>
+            <label>近期原文保留条数</label>
+            <input name="memory_keep_recent_messages" type="number" min="2" max="20" />
+            <label>摘要字数上限</label>
+            <input name="memory_summary_max_chars" type="number" min="80" max="1000" />
+            <label>无长期记忆时历史窗口</label>
+            <input name="memory_history_window" type="number" min="4" max="30" />
+            <label>检索上下文截断长度</label>
+            <input name="memory_rag_tail_chars" type="number" min="100" max="2000" />
+          </div>
+          <p class="tip">建议默认开启长期记忆。会话越长，摘要价值越高；若追求更低成本，可适当降低“近期原文保留条数”和“检索上下文截断长度”。</p>
+          <div class="br"><button class="btn bp" type="submit">保存 AI 配置</button></div>
+        </form>
+      </div>
+      <form method="post" action="/admin/check_api"><button class="btn bt" type="submit">检测当前 API 状态</button></form>
+      <div class="card" style="margin-top:24px;">
+        <div class="card-title"><i class="fas fa-user-shield"></i> 修改管理员凭证</div>
+        <form method="post" action="/admin/change_password">
+          <div class="fg">
+            <label>新用户名</label>
+            <input name="new_username" type="text" placeholder="留空则不修改用户名" />
+            <label>新密码</label>
+            <input name="new_password" type="password" placeholder="留空则不修改密码，否则至少6位" />
+          </div>
+          <div class="br"><button class="btn bp" type="submit">修改凭证</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-wechat">
+      <div class="page-title"><i class="fab fa-weixin"></i> 微信公众号配置</div>
+      <div class="page-sub">配置微信公众号服务器验证 Token</div>
+      <div class="card">
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>微信 Token</label>
+            <input name="wechat_token" placeholder="微信公众号后台配置的 Token" />
+          </div>
+          <p class="tip">Webhook URL: <code id="wechat-webhook"></code></p>
+          <div class="br"><button class="btn bp" type="submit">保存微信配置</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-douyin">
+      <div class="page-title"><i class="fab fa-tiktok"></i> 抖店客服配置</div>
+      <div class="page-sub">配置抖店开放平台 API 信息</div>
+      <div class="card">
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>抖店 App Key</label>
+            <input name="douyin_app_key" placeholder="抖店开放平台 App Key" />
+            <label>抖店 App Secret</label>
+            <input name="douyin_app_secret" placeholder="抖店开放平台 App Secret" />
+            <label>抖店 Access Token</label>
+            <input name="douyin_access_token" placeholder="OAuth2 Access Token" />
+          </div>
+          <p class="tip">Webhook URL: <code id="douyin-webhook"></code></p>
+          <div class="br"><button class="btn bp" type="submit">保存抖店配置</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-h5">
+      <div class="page-title"><i class="fas fa-globe"></i> H5 网页接入</div>
+      <div class="page-sub">通过 Script 脚本快速接入网页客服，配置人工客服跳转链接</div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-link"></i> 接入代码</div>
+        <p class="tip" style="margin-bottom:12px;">复制以下代码，粘贴到你的 HTML 文件的 <code>&lt;body&gt;</code> 标签结束前即可。接入后无需改动，显示位置与偏移可在下方随时调整并自动同步生效：</p>
+        <textarea readonly style="height:120px;font-family:monospace;background:#f9fafb;" id="h5-script-code"></textarea>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-arrows-up-down-left-right"></i> 悬浮窗显示位置</div>
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>显示位置</label>
+            <select name="widget_position">
+              <option value="bottom-right">右下角</option>
+              <option value="bottom-left">左下角</option>
+              <option value="top-right">右上角</option>
+              <option value="top-left">左上角</option>
+            </select>
+            <label>横向偏移 (px)</label>
+            <input name="widget_offset_x" type="number" min="0" max="2000" />
+            <label>纵向偏移 (px)</label>
+            <input name="widget_offset_y" type="number" min="0" max="2000" />
+          </div>
+          <p class="tip">横向偏移指距离左/右边缘的距离，纵向偏移指距离上/下边缘的距离，单位为像素。保存后，已接入的页面会自动同步新位置，无需修改接入代码。</p>
+          <div class="br"><button class="btn bp" type="submit">保存显示位置</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-headset"></i> 人工客服配置</div>
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>人工客服跳转链接</label>
+            <input name="human_service_url" placeholder="如：https://work.weixin.qq.com/kfid/xxx" />
+          </div>
+          <p class="tip">当用户触发“人工客服”意图时，AI 将回复此跳转链接。留空则不回复链接。</p>
+          <div class="br"><button class="btn bp" type="submit">保存 H5 配置</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-broom"></i> 图片清理</div>
+        <form method="post" action="/admin/cleanup_images" onsubmit="return confirmCleanup(this);">
+          <div class="fg">
+            <label>清理范围</label>
+            <select name="cleanup_days">
+              <option value="7">7 天前的图片</option>
+              <option value="30" selected>30 天前的图片</option>
+              <option value="90">90 天前的图片</option>
+              <option value="180">180 天前的图片</option>
+              <option value="0">全部图片</option>
+            </select>
+          </div>
+          <p class="tip">按所选时间范围删除聊天中上传和接收的图片。删除后对应的历史图片将无法再显示，此操作不可恢复。</p>
+          <div class="br"><button class="btn bp" type="submit" style="background:var(--red);">一键清理图片</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-telegram">
+      <div class="page-title"><i class="fab fa-telegram"></i> Telegram 桥接配置</div>
+      <div class="page-sub">将 H5 会话同步到 Telegram 群话题，支持双向文本和图片同步</div>
+      <div class="card">
+        <form method="post" action="/admin/save_settings" id="telegram-form">
+          <div class="fg">
+            <label>同步开关</label>
+            <div class="inline"><input type="hidden" name="telegram_enabled" value="" /><input type="checkbox" id="tgen" name="telegram_enabled" /><label for="tgen" style="color:var(--text);cursor:pointer;">开启 Telegram 双向同步</label></div>
+            <label>Bot Token</label>
+            <input name="telegram_bot_token" placeholder="123456:ABC-DEF..." />
+            <label>群组 ID</label>
+            <input name="telegram_group_id" placeholder="-100xxxxxxxxxx" />
+            <label>Webhook Secret</label>
+            <input name="telegram_webhook_secret" placeholder="可选，建议配置" />
+            <label>Webhook URL</label>
+            <input name="telegram_webhook_url" placeholder="https://你的域名/telegram/webhook" />
+          </div>
+          <p class="tip">请确保 Telegram 群已开启话题功能，机器人已加入群并具有发言权限。Webhook URL：<code id="telegram-webhook"></code></p>
+          <div class="br"><button class="btn bp" type="submit">保存 Telegram 配置</button></div>
+        </form>
+        <div class="br">
+          <button class="btn bt" type="button" onclick="submitTelegramAction('/admin/test_telegram')">一键测试 Telegram 连通性</button>
+          <button class="btn bp" type="button" onclick="submitTelegramAction('/admin/set_telegram_webhook')">一键注册/更新 Telegram webhook</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="page" id="page-kb">
+      <div class="page-title"><i class="fas fa-book"></i> 知识库管理</div>
+      <div class="page-sub">上传知识库文件，支持 txt / xls / xlsx 格式</div>
+      <div class="card">
+        <form method="post" action="/admin/upload_kb" enctype="multipart/form-data">
+          <label class="fz">
+            <div style="font-size:28px;margin-bottom:8px;"><i class="fas fa-cloud-upload-alt"></i></div>
+            <div id="fn">点击选择文件（txt / xls / xlsx）</div>
+            <input type="file" id="kbf" name="kb_file" accept=".txt,.xls,.xlsx" onchange="document.getElementById('fn').textContent=this.files[0]?this.files[0].name:'未选择文件'" />
+          </label>
+          <p class="tip">上传后会覆盖现有知识库，并显示解析出的片段数。已有内容不会被后续部署覆盖。</p>
+          <div class="br"><button class="btn bp" type="submit">上传并更新知识库</button></div>
+        </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-intent">
+      <div class="page-title"><i class="fas fa-bullseye"></i> 意图规则配置</div>
+      <div class="page-sub">自定义关键词规则，覆盖默认意图识别逻辑</div>
+      <div class="card">
+        <form method="post" action="/admin/save_settings">
+          <textarea name="intent_rules_text" style="width:100%;min-height:160px;" placeholder="每行一个规则，格式：意图名:关键词1,关键词2"></textarea>
+          <p class="tip">未填写则使用系统默认规则。保存后立即生效。</p>
+          <div class="br"><button class="btn bp" type="submit">保存意图规则</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+<script id="boot-data" type="application/json">{}</script>
+<script>
+function nav(id) {
+  document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('active'); });
+  document.querySelectorAll('.nav-item').forEach(function(n){ n.classList.remove('active'); });
+  var page = document.getElementById('page-' + id);
+  if (page) page.classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(function(n){
+    if (n.getAttribute('onclick') && n.getAttribute('onclick').indexOf("'" + id + "'") > -1) n.classList.add('active');
+  });
+  localStorage.setItem('tab', id);
+}
+function confirmCleanup(form) {
+  var sel = form.querySelector('select[name="cleanup_days"]');
+  return confirm('确定要清理「' + sel.options[sel.selectedIndex].text + '」吗？该操作不可恢复。');
+}
+function submitTelegramAction(actionUrl) {
+  var form = document.getElementById('telegram-form');
+  if (!form) return;
+  var temp = document.createElement('form');
+  temp.method = 'post';
+  temp.action = actionUrl;
+  form.querySelectorAll('input,select,textarea').forEach(function(field) {
+    if (!field.name || field.type === 'button' || field.type === 'submit') return;
+    if ((field.type === 'checkbox' || field.type === 'radio') && !field.checked) return;
+    var hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = field.name;
+    hidden.value = field.value;
+    temp.appendChild(hidden);
+  });
+  document.body.appendChild(temp);
+  temp.submit();
+}
+(function() {
+  var boot = {};
+  try { boot = JSON.parse(document.getElementById('boot-data').textContent || '{}'); } catch (e) {}
+  var s = boot.settings || {};
+  var origin = boot.origin || location.origin;
+  if (!s.telegram_webhook_url) s.telegram_webhook_url = origin.replace(/\/$/, '') + '/telegram/webhook';
+  var skip = { new_username: 1, new_password: 1, cleanup_days: 1, kb_file: 1 };
+  document.querySelectorAll('form').forEach(function(form) {
+    form.querySelectorAll('input[name],select[name],textarea[name]').forEach(function(el) {
+      if (skip[el.name] || el.type === 'file' || !(el.name in s)) return;
+      if (el.type === 'checkbox') { el.checked = !!s[el.name]; return; }
+      if (el.type === 'hidden') return;
+      el.value = s[el.name] == null ? '' : String(s[el.name]);
+    });
+  });
+  var st = s.last_api_status || 'unknown';
+  var badge = document.getElementById('api-status-badge');
+  badge.textContent = st;
+  badge.className = 'badge ' + (st === 'ok' ? 'bok' : st === 'warn' ? 'bwarn' : st === 'balance_low' ? 'bbal' : st === 'off' ? 'boff' : 'berr');
+  document.getElementById('api-status-message').textContent = s.last_api_message || '';
+  document.getElementById('api-status-time').textContent = s.last_api_checked_at || '尚未检测';
+  var aiBadge = document.getElementById('ai-switch-badge');
+  aiBadge.textContent = s.ai_enabled ? '已开启' : '已关闭';
+  aiBadge.className = 'badge ' + (s.ai_enabled ? 'bok' : 'boff');
+  if (st === 'balance_low') document.getElementById('balance-alert').style.display = 'block';
+  if (boot.message) {
+    document.getElementById('flash').style.display = 'block';
+    document.getElementById('flash-text').textContent = boot.message;
+  }
+  document.getElementById('sum-provider').textContent = s.provider || '';
+  document.getElementById('sum-model').textContent = s.model || '未设置';
+  document.getElementById('sum-wechat').textContent = s.wechat_token ? '已配置' : '未配置';
+  document.getElementById('sum-douyin').textContent = s.douyin_app_key ? '已配置' : '未配置';
+  document.getElementById('sum-telegram').textContent = s.telegram_enabled ? '已开启' : '未开启';
+  document.getElementById('wechat-webhook').textContent = origin + '/wechat';
+  document.getElementById('douyin-webhook').textContent = origin + '/douyin';
+  document.getElementById('telegram-webhook').textContent = origin + '/telegram/webhook';
+  document.getElementById('h5-script-code').value = '<script src="' + origin + '/static/chat_widget.js" data-api-url="' + origin + '/api/web_chat"><\/script>';
+  var tab = localStorage.getItem('tab');
+  if (tab && document.getElementById('page-' + tab)) nav(tab);
+})();
+</script>
+</body>
+</html>
