@@ -56,6 +56,39 @@ export async function getChatSessionStatus(db: D1Database, sessionId: string): P
   return row?.status ?? null;
 }
 
+export async function touchPresence(db: D1Database, sessionId: string): Promise<void> {
+  await db.prepare(
+    "UPDATE chat_sessions SET last_seen_at = CURRENT_TIMESTAMP WHERE session_id = ?",
+  ).bind(sessionId).run();
+}
+
+export interface OnlineVisitorRow {
+  session_id: string;
+  status: string;
+  last_seen_at: string;
+  last_role: string;
+  last_type: string;
+  last_content: string;
+}
+
+export async function listOnlineVisitors(db: D1Database, withinSeconds: number): Promise<OnlineVisitorRow[]> {
+  const window = Math.max(15, Math.min(300, Math.trunc(withinSeconds)));
+  const result = await db.prepare(
+    `SELECT s.session_id, s.status, s.last_seen_at,
+            COALESCE(m.role, '') AS last_role,
+            COALESCE(m.msg_type, '') AS last_type,
+            COALESCE(m.content, '') AS last_content
+     FROM chat_sessions s
+     LEFT JOIN chat_messages m ON m.id = (
+       SELECT MAX(id) FROM chat_messages WHERE session_id = s.session_id
+     )
+     WHERE s.last_seen_at >= datetime('now', '-${window} seconds')
+     ORDER BY s.last_seen_at DESC
+     LIMIT 50`,
+  ).all<OnlineVisitorRow>();
+  return result.results || [];
+}
+
 function logLine(role: string, content: string, source: string, msgType: string, mediaUrl: string): string {
   const body = msgType === "image" ? `[图片] ${mediaUrl}${content ? ` ${content}` : ""}` : content;
   return `[${beijingParts().stamp}] [${source}] [${role}] ${body}\n`;

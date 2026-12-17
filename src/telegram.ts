@@ -145,10 +145,10 @@ export async function forwardCustomerMessage(db: D1Database, sessionId: string, 
   return forwardText(db, sessionId, `[顾客] ${text}`);
 }
 
-export async function forwardAssistantMessage(db: D1Database, sessionId: string, text: string): Promise<TgResult> {
+export async function forwardAssistantMessage(db: D1Database, sessionId: string, text: string, prefix = "[AI]"): Promise<TgResult> {
   const settings = await loadSettings(db);
   if (!settings.telegram_enabled) return { ok: true, skipped: true };
-  return forwardText(db, sessionId, `[AI] ${text}`);
+  return forwardText(db, sessionId, `${prefix} ${text}`);
 }
 
 export async function forwardCustomerPhoto(db: D1Database, sessionId: string, filename: string, bytes: Uint8Array, caption = ""): Promise<TgResult> {

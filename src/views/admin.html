@@ -59,7 +59,54 @@
     tr:last-child{border-bottom:none;}
     th{text-align:left;padding:8px 6px;color:var(--muted);font-weight:500;}
     td{padding:10px 6px;}
-    @media(max-width:700px){.shell{flex-direction:column;}.sidebar{width:100%;height:auto;position:static;}.fg{grid-template-columns:1fr;}}
+    .main:has(#page-inbox.active){padding:16px;overflow:hidden;}
+    #page-inbox.active{display:flex;flex-direction:column;height:calc(100vh - 32px);}
+    .inbox{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr;background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.04);}
+    .inbox-list{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:#fbfcfd;}
+    .inbox-head{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;}
+    .inbox-head h3{font-size:15px;font-weight:650;}
+    .count-pill{min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12px;font-weight:650;display:inline-flex;align-items:center;justify-content:center;}
+    .visitor-scroll{flex:1;overflow-y:auto;padding:0 8px 12px;}
+    .visitor{width:100%;display:flex;gap:10px;align-items:center;text-align:left;border:0;background:transparent;border-radius:10px;padding:10px;cursor:pointer;}
+    .visitor:hover{background:#f3f4f6;}
+    .visitor.active{background:#eff6ff;}
+    .avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700;flex-shrink:0;position:relative;}
+    .avatar i{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:#16a34a;border:2px solid #fff;}
+    .visitor-meta{min-width:0;flex:1;}
+    .visitor-row{display:flex;justify-content:space-between;gap:8px;align-items:center;}
+    .visitor-name{font-size:13px;font-weight:650;}
+    .visitor-preview{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
+    .visitor-preview.wait{color:#b45309;font-weight:600;}
+    .empty-note{padding:28px 16px;color:var(--muted);font-size:13px;line-height:1.6;text-align:center;}
+    .inbox-chat{display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;}
+    .chat-head{height:62px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;border-bottom:1px solid var(--border);}
+    .chat-head strong{display:block;font-size:14px;}
+    .chat-head span{font-size:12px;color:var(--muted);}
+    .back-btn{display:none;border:0;background:transparent;color:var(--accent);font-size:13px;cursor:pointer;padding:0;}
+    .ghost-btn{border:1px solid var(--border);background:#fff;color:var(--text);border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer;}
+    .ghost-btn:hover{border-color:var(--accent);color:var(--accent);}
+    .thread{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:12px;background:linear-gradient(#f8fafc,#fff);}
+    .bubble{max-width:min(440px,78%);padding:10px 12px;border-radius:14px;font-size:14px;line-height:1.55;word-break:break-word;}
+    .bubble.left{align-self:flex-start;background:#f3f4f6;border-bottom-left-radius:4px;}
+    .bubble.right{align-self:flex-end;background:#2563eb;color:#fff;border-bottom-right-radius:4px;}
+    .bubble.ai{align-self:flex-end;background:#eff6ff;color:#1e3a8a;border-bottom-right-radius:4px;}
+    .bubble .who{display:block;font-size:11px;opacity:.72;margin-bottom:3px;}
+    .bubble img{display:block;width:auto;max-width:220px;max-height:220px;min-width:96px;min-height:72px;object-fit:contain;border-radius:10px;background:#fff;}
+    .bubble .when{display:block;margin-top:4px;font-size:11px;opacity:.65;}
+    .composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border);}
+    .composer input{flex:1;}
+    .composer button{flex-shrink:0;}
+    .chat-placeholder{margin:auto;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
+    .chat-placeholder i{font-size:28px;color:#93c5fd;display:block;margin-bottom:8px;}
+    @media(max-width:700px){
+      .shell{flex-direction:column;}.sidebar{width:100%;height:auto;position:static;}.fg{grid-template-columns:1fr;}
+      .main:has(#page-inbox.active){padding:0;}
+      #page-inbox.active{height:calc(100vh - 148px);}
+      .inbox{grid-template-columns:1fr;border:0;border-radius:0;}
+      .inbox.chatting .inbox-list{display:none;}
+      .inbox:not(.chatting) .inbox-chat{display:none;}
+      .back-btn{display:inline;}
+    }
   </style>
 </head>
 <body>
@@ -67,6 +114,7 @@
   <nav class="sidebar">
     <div class="sidebar-logo"><h2><i class="fas fa-headset"></i> AI 客服系统</h2><p>后台管理</p></div>
     <a class="nav-item active" href="#" onclick="nav('overview');return false;"><i class="fas fa-chart-line"></i> 概览</a>
+    <a class="nav-item" href="#" onclick="nav('inbox');return false;"><i class="fas fa-comments"></i> 在线会话</a>
     <a class="nav-item" href="#" onclick="nav('ai');return false;"><i class="fas fa-robot"></i> AI 配置</a>
     <a class="nav-item" href="#" onclick="nav('wechat');return false;"><i class="fab fa-weixin"></i> 微信公众号</a>
     <a class="nav-item" href="#" onclick="nav('douyin');return false;"><i class="fab fa-tiktok"></i> 抖店客服</a>
@@ -81,6 +129,30 @@
   <div class="main">
     <div class="flash" id="flash"><i class="fas fa-info-circle"></i> <span id="flash-text"></span></div>
     <div class="alert-bal" id="balance-alert"><i class="fas fa-exclamation-triangle"></i> 警告：AI 账户余额不足，请尽快充值。</div>
+
+    <div class="page" id="page-inbox">
+      <div class="inbox" id="inbox">
+        <aside class="inbox-list">
+          <div class="inbox-head"><h3>在线访客</h3><span class="count-pill" id="online-count">0</span></div>
+          <div class="visitor-scroll" id="visitor-list"><div class="empty-note">正在查看谁在线上…</div></div>
+        </aside>
+        <section class="inbox-chat">
+          <div class="chat-head">
+            <div>
+              <button class="back-btn" type="button" onclick="closeMobileChat()">返回</button>
+              <strong id="chat-title">选择一位访客</strong>
+              <span id="chat-state">打开页面的访客会显示在左侧</span>
+            </div>
+            <button class="ghost-btn" id="release-ai" type="button" hidden onclick="releaseToAi()">交还给 AI</button>
+          </div>
+          <div class="thread" id="thread"><div class="chat-placeholder"><i class="fas fa-comment-dots"></i>选择左侧访客后，可以查看历史记录并发起对话。</div></div>
+          <form class="composer" id="composer" onsubmit="sendStaffMessage(event)">
+            <input id="staff-input" maxlength="2000" placeholder="输入消息，主动联系这位访客" disabled />
+            <button class="btn bp" id="staff-send" type="submit" disabled>发送</button>
+          </form>
+        </section>
+      </div>
+    </div>
 
     <div class="page active" id="page-overview">
       <div class="page-title"><i class="fas fa-chart-line"></i> 系统概览</div>
@@ -313,6 +385,7 @@
 </div>
 <script id="boot-data" type="application/json">{}</script>
 <script>
+var inboxState = { sessionId: "", afterId: 0, timer: 0, rendered: {}, status: "active" };
 function nav(id) {
   document.querySelectorAll('.page').forEach(function(p){ p.classList.remove('active'); });
   document.querySelectorAll('.nav-item').forEach(function(n){ n.classList.remove('active'); });
@@ -322,6 +395,191 @@ function nav(id) {
     if (n.getAttribute('onclick') && n.getAttribute('onclick').indexOf("'" + id + "'") > -1) n.classList.add('active');
   });
   localStorage.setItem('tab', id);
+  if (id === 'inbox') startInbox();
+  else stopInbox();
+}
+function stopInbox() {
+  if (inboxState.timer) clearInterval(inboxState.timer);
+  inboxState.timer = 0;
+}
+function startInbox() {
+  stopInbox();
+  refreshVisitors();
+  inboxState.timer = setInterval(function() {
+    if (document.hidden) return;
+    refreshVisitors();
+    if (inboxState.sessionId) refreshMessages(false);
+  }, 4000);
+}
+function inboxJson(url, options) {
+  return fetch(url, options || {}).then(function(res) {
+    if (res.status === 401) { location.href = '/login'; throw new Error('unauthorized'); }
+    return res.json();
+  });
+}
+function escapeText(value) {
+  return String(value || '').replace(/[&<>"']/g, function(ch) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+  });
+}
+function hueOf(id) {
+  var n = 0;
+  for (var i = 0; i < id.length; i++) n = (n * 33 + id.charCodeAt(i)) % 360;
+  return n;
+}
+function clock(value) {
+  if (!value) return '';
+  var date = new Date(String(value).replace(' ', 'T') + 'Z');
+  if (isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' });
+}
+function refreshVisitors() {
+  return inboxJson('/admin/api/inbox/online').then(function(data) {
+    var list = document.getElementById('visitor-list');
+    var visitors = (data.data && data.data.visitors) || [];
+    document.getElementById('online-count').textContent = String(visitors.length);
+    if (!list.dataset.bound) {
+      list.dataset.bound = '1';
+      list.addEventListener('click', function(event) {
+        var button = event.target.closest('.visitor');
+        if (button) openVisitor(button.getAttribute('data-session'));
+      });
+    }
+    if (!visitors.length) {
+      list.dataset.sig = '';
+      list.innerHTML = '<div class="empty-note">当前没有在线访客。<br>对方打开带客服组件的页面后，会出现在这里。</div>';
+      return;
+    }
+    var signature = visitors.map(function(item) {
+      return item.session_id + '|' + item.preview + '|' + item.waiting + '|' + (item.session_id === inboxState.sessionId);
+    }).join('\n');
+    if (list.dataset.sig === signature) return;
+    list.dataset.sig = signature;
+    list.innerHTML = visitors.map(function(item) {
+      var active = item.session_id === inboxState.sessionId ? ' active' : '';
+      var wait = item.waiting ? ' wait' : '';
+      var mark = (item.label.split(' ').pop() || '客').slice(0, 2);
+      return '<button type="button" class="visitor' + active + '" data-session="' + escapeText(item.session_id) + '">' +
+        '<span class="avatar" style="background:hsl(' + hueOf(item.session_id) + ' 62% 48%)">' + escapeText(mark) + '<i></i></span>' +
+        '<span class="visitor-meta"><span class="visitor-row"><span class="visitor-name">' + escapeText(item.label) + '</span></span>' +
+        '<span class="visitor-preview' + wait + '">' + escapeText(item.preview) + '</span></span></button>';
+    }).join('');
+  }).catch(function() {});
+}
+function setChatHeader(label, status) {
+  inboxState.status = status || 'active';
+  document.getElementById('chat-title').textContent = label || '选择一位访客';
+  document.getElementById('chat-state').textContent = status === 'human' ? '人工接待中，访客端会暂停 AI 自动回复' : '在线 · 可查看历史并主动发消息';
+  document.getElementById('release-ai').hidden = status !== 'human';
+}
+function openVisitor(sessionId) {
+  if (!sessionId) return;
+  inboxState.sessionId = sessionId;
+  inboxState.afterId = 0;
+  inboxState.rendered = {};
+  document.getElementById('inbox').classList.add('chatting');
+  document.getElementById('staff-input').disabled = false;
+  document.getElementById('staff-send').disabled = false;
+  document.getElementById('thread').innerHTML = '';
+  refreshVisitors();
+  refreshMessages(true);
+}
+function closeMobileChat() {
+  document.getElementById('inbox').classList.remove('chatting');
+}
+function appendBubble(message) {
+  if (!message || !message.id || inboxState.rendered[message.id]) return;
+  inboxState.rendered[message.id] = true;
+  inboxState.afterId = Math.max(inboxState.afterId, Number(message.id) || 0);
+  var thread = document.getElementById('thread');
+  var placeholder = thread.querySelector('.chat-placeholder');
+  if (placeholder) placeholder.remove();
+  var mine = message.role !== 'user';
+  var ai = mine && message.source !== 'staff' && message.source !== 'telegram';
+  var who = message.role === 'user' ? '访客' : (message.source === 'staff' ? '我' : (message.source === 'telegram' ? 'Telegram' : 'AI'));
+  var el = document.createElement('div');
+  el.className = 'bubble ' + (ai ? 'ai' : (mine ? 'right' : 'left'));
+  var whoEl = document.createElement('span');
+  whoEl.className = 'who';
+  whoEl.textContent = who;
+  el.appendChild(whoEl);
+  if (message.msg_type === 'image' && message.media_url) {
+    var img = document.createElement('img');
+    img.src = message.media_url;
+    img.alt = '聊天图片';
+    el.appendChild(img);
+  }
+  if (message.content) {
+    var text = document.createElement('div');
+    text.textContent = message.content;
+    el.appendChild(text);
+  }
+  var when = document.createElement('span');
+  when.className = 'when';
+  when.textContent = clock(message.created_at);
+  el.appendChild(when);
+  thread.appendChild(el);
+  if (message.msg_type === 'image') {
+    var image = el.querySelector('img');
+    if (image) image.addEventListener('load', function() { scrollThread(false); });
+  }
+  scrollThread(false);
+}
+function scrollThread(force) {
+  var thread = document.getElementById('thread');
+  var nearBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 140;
+  if (force || nearBottom) thread.scrollTop = thread.scrollHeight;
+}
+function refreshMessages(initial) {
+  if (!inboxState.sessionId) return Promise.resolve();
+  var requested = inboxState.sessionId;
+  var url = '/admin/api/inbox/messages?session_id=' + encodeURIComponent(requested);
+  if (!initial && inboxState.afterId > 0) url += '&after_id=' + encodeURIComponent(String(inboxState.afterId));
+  return inboxJson(url).then(function(data) {
+    if (requested !== inboxState.sessionId || !data || data.code !== 200 || !data.data) return;
+    setChatHeader(data.data.label, data.data.status);
+    var messages = data.data.messages || [];
+    if (initial && !messages.length) {
+      document.getElementById('thread').innerHTML = '<div class="chat-placeholder"><i class="fas fa-paper-plane"></i>还没有历史消息。发送第一句，访客会在网页客服里收到。</div>';
+      return;
+    }
+    messages.forEach(appendBubble);
+    if (initial) requestAnimationFrame(function() { scrollThread(true); });
+  }).catch(function() {});
+}
+function sendStaffMessage(event) {
+  event.preventDefault();
+  var input = document.getElementById('staff-input');
+  var text = input.value.trim();
+  var requested = inboxState.sessionId;
+  if (!text || !requested) return;
+  input.value = '';
+  document.getElementById('staff-send').disabled = true;
+  inboxJson('/admin/api/inbox/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: requested, content: text })
+  }).then(function() {
+    document.getElementById('staff-send').disabled = false;
+    if (requested !== inboxState.sessionId) return;
+    scrollThread(true);
+    var placeholder = document.querySelector('#thread .chat-placeholder');
+    if (placeholder) placeholder.remove();
+    return refreshMessages(false);
+  }).catch(function() {
+    document.getElementById('staff-send').disabled = false;
+    input.value = text;
+  });
+}
+function releaseToAi() {
+  if (!inboxState.sessionId) return;
+  inboxJson('/admin/api/inbox/release', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: inboxState.sessionId })
+  }).then(function(data) {
+    if (data.data) setChatHeader(document.getElementById('chat-title').textContent, data.data.status);
+  }).catch(function() {});
 }
 function confirmCleanup(form) {
   var sel = form.querySelector('select[name="cleanup_days"]');

@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { aiReply } from "../ai";
-import { addChatMessage, ensureChatSession, getChatHistory, setChatSessionStatus } from "../db";
+import { addChatMessage, ensureChatSession, getChatHistory, getChatSessionStatus, setChatSessionStatus, touchPresence } from "../db";
 import { readForm, readJson } from "../http";
 import { detectImageExt, imageTooLarge, mediaUrl, saveImage } from "../media";
 import { closeTopicForSession, forwardAssistantMessage, forwardCustomerMessage, forwardCustomerPhoto, forwardHumanTakeoverNotice } from "../telegram";
@@ -17,8 +17,15 @@ export function registerChat(app: App): void {
     console.log(`DEBUG web_chat [session: ${sessionId}] message: ${message}`);
     if (!message) return c.json({ code: 400, msg: "Empty message" });
     await ensureChatSession(c.env.DB, sessionId);
+    await touchPresence(c.env.DB, sessionId);
     const userMessageId = await addChatMessage(c.env.DB, sessionId, "user", message, "web");
     await forwardCustomerMessage(c.env.DB, sessionId, message);
+    if (await getChatSessionStatus(c.env.DB, sessionId) === "human") {
+      return c.json({
+        code: 200,
+        data: { reply: "", answered: true, user_message_id: userMessageId, reply_message_id: 0 },
+      });
+    }
     const result = await aiReply(c.env.DB, message, sessionId);
     if (result.answered && result.reply) {
       const replyMessageId = await addChatMessage(c.env.DB, sessionId, "assistant", result.reply, "bot");
@@ -48,6 +55,7 @@ export function registerChat(app: App): void {
     if (!ext) return c.json({ code: 400, msg: "仅支持 jpg / png / gif / webp 图片" });
     const rel = await saveImage(c.env.MEDIA, data, ext);
     await ensureChatSession(c.env.DB, sessionId);
+    await touchPresence(c.env.DB, sessionId);
     const messageId = await addChatMessage(c.env.DB, sessionId, "user", "", "web", "image", rel);
     try {
       await forwardCustomerPhoto(c.env.DB, sessionId, rel.split("/").pop() || "image.jpg", data);
@@ -89,6 +97,7 @@ export function registerChat(app: App): void {
     const sessionId = String(data.session_id || "").trim();
     if (!sessionId) return c.json({ code: 400, msg: "Missing session_id" });
     await ensureChatSession(c.env.DB, sessionId);
+    await touchPresence(c.env.DB, sessionId);
     return c.json({ code: 200, msg: "ok" });
   });
 
@@ -97,6 +106,7 @@ export function registerChat(app: App): void {
     if (!sessionId) return c.json({ code: 400, msg: "Missing session_id" });
     const afterId = Number.parseInt(c.req.query("after_id") || "0", 10) || 0;
     await ensureChatSession(c.env.DB, sessionId);
+    await touchPresence(c.env.DB, sessionId);
     const messages = (await getChatHistory(c.env.DB, sessionId, afterId, 200)).map((item) => ({
       ...item,
       media_url: item.media_url ? mediaUrl(item.media_url) : "",

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { registerAdmin } from "./routes/admin";
 import { registerChat } from "./routes/chat";
+import { registerInbox } from "./routes/inbox";
 import { registerPlatforms } from "./routes/platforms";
 import type { Env } from "./types";
 
@@ -22,6 +23,7 @@ app.get("/ping", (c) => c.text("pong"));
 app.get("/", (c) => c.redirect("/admin"));
 
 registerAdmin(app);
+registerInbox(app);
 registerChat(app);
 registerPlatforms(app);
 
