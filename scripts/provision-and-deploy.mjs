@@ -68,9 +68,9 @@ const parsedList = parseJson(listed.out);
 const databases = Array.isArray(parsedList) ? parsedList : (parsedList.result || parsedList.d1_databases || []);
 let database = databases.find((item) => item.name === DB_NAME);
 if (!database) {
-  const created = await run(["d1", "create", DB_NAME, "--json"]);
-  const info = parseJson(created.out);
-  database = { uuid: databaseIdOf(info), name: DB_NAME };
+  const created = await run(["d1", "create", DB_NAME]);
+  const match = `${created.out}\n${created.err}`.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+  database = { uuid: match ? match[0] : "", name: DB_NAME };
 }
 const databaseId = database.uuid || database.database_id || databaseIdOf(database);
 if (!databaseId) {
@@ -115,7 +115,7 @@ try {
 }
 
 let hasSecret = false;
-const secrets = await run(["secret", "list", "--json"], { allowFail: true });
+const secrets = await run(["secret", "list"], { allowFail: true });
 if (secrets.code === 0) {
   try {
     const parsed = parseJson(secrets.out);
