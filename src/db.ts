@@ -198,6 +198,119 @@ export interface OnlineVisitorRow {
   last_content: string;
 }
 
+export interface HistorySessionRow {
+  session_id: string;
+  status: string;
+  updated_at: string;
+  created_at: string;
+  message_count: number;
+  last_type: string;
+  last_content: string;
+}
+
+export async function listHistorySessions(
+  db: D1Database,
+  query: string,
+  page: number,
+  pageSize: number,
+): Promise<{ total: number; page: number; sessions: HistorySessionRow[] }> {
+  const size = Math.max(1, Math.min(50, Math.trunc(pageSize)));
+  const like = query ? `%${query.replace(/[\\%_]/g, (char) => `\\${char}`)}%` : "";
+  const filter = query
+    ? "WHERE s.session_id LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM chat_messages hit WHERE hit.session_id = s.session_id AND hit.content LIKE ? ESCAPE '\\')"
+    : "";
+  const countSql = `SELECT COUNT(*) AS n
+     FROM chat_sessions s
+     INNER JOIN (SELECT session_id FROM chat_messages GROUP BY session_id) c ON c.session_id = s.session_id
+     ${filter}`;
+  const countRow = await (query ? db.prepare(countSql).bind(like, like) : db.prepare(countSql)).first<{ n: number }>();
+  const total = Number(countRow?.n || 0);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const safePage = Math.min(Math.max(1, Math.trunc(page)), pages);
+  const offset = (safePage - 1) * size;
+  const listSql = `SELECT s.session_id AS session_id, s.status AS status, s.updated_at AS updated_at,
+            s.created_at AS created_at, c.message_count AS message_count, c.last_id AS last_id
+     FROM chat_sessions s
+     INNER JOIN (
+       SELECT session_id, COUNT(*) AS message_count, MAX(id) AS last_id
+       FROM chat_messages
+       GROUP BY session_id
+     ) c ON c.session_id = s.session_id
+     ${filter}
+     ORDER BY s.updated_at DESC, s.session_id DESC
+     LIMIT ? OFFSET ?`;
+  const listed = await (query
+    ? db.prepare(listSql).bind(like, like, size, offset)
+    : db.prepare(listSql).bind(size, offset)
+  ).all<{
+    session_id: string;
+    status: string;
+    updated_at: string;
+    created_at: string;
+    message_count: number;
+    last_id: number;
+  }>();
+  const rows = listed.results || [];
+  const ids = rows.map((row) => Number(row.last_id)).filter((id) => id > 0);
+  const last = new Map<number, { content: string; msg_type: string }>();
+  if (ids.length) {
+    const messages = await db.prepare(
+      `SELECT id, content, msg_type FROM chat_messages WHERE id IN (${ids.map(() => "?").join(",")})`,
+    ).bind(...ids).all<{ id: number; content: string; msg_type: string }>();
+    for (const item of messages.results || []) last.set(Number(item.id), item);
+  }
+  return {
+    total,
+    page: safePage,
+    sessions: rows.map((row) => {
+      const tail = last.get(Number(row.last_id));
+      return {
+        session_id: row.session_id,
+        status: row.status || "active",
+        updated_at: row.updated_at || "",
+        created_at: row.created_at || "",
+        message_count: Number(row.message_count || 0),
+        last_type: tail?.msg_type || "text",
+        last_content: tail?.content || "",
+      };
+    }),
+  };
+}
+
+export async function getHistorySession(
+  db: D1Database,
+  sessionId: string,
+): Promise<{ status: string; handoff_reason: string; updated_at: string } | null> {
+  const row = await db.prepare(
+    "SELECT status, handoff_reason, updated_at FROM chat_sessions WHERE session_id = ?",
+  ).bind(sessionId).first<{ status: string; handoff_reason: string; updated_at: string }>();
+  return row ? { status: row.status || "active", handoff_reason: row.handoff_reason || "", updated_at: row.updated_at || "" } : null;
+}
+
+export async function listHistoryMessages(
+  db: D1Database,
+  sessionId: string,
+  beforeId: number,
+  limit = 80,
+): Promise<{ messages: ChatMessage[]; has_older: boolean; message_count: number }> {
+  const cap = Math.max(20, Math.min(200, Math.trunc(limit)));
+  const countRow = await db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE session_id = ?").bind(sessionId).first<{ n: number }>();
+  const sql = beforeId > 0
+    ? `SELECT id, session_id, role, content, source, msg_type, media_url, created_at
+       FROM chat_messages WHERE session_id = ? AND id < ? ORDER BY id DESC LIMIT ?`
+    : `SELECT id, session_id, role, content, source, msg_type, media_url, created_at
+       FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?`;
+  const result = beforeId > 0
+    ? await db.prepare(sql).bind(sessionId, beforeId, cap + 1).all<ChatMessage>()
+    : await db.prepare(sql).bind(sessionId, cap + 1).all<ChatMessage>();
+  const rows = result.results || [];
+  return {
+    messages: rows.slice(0, cap).reverse(),
+    has_older: rows.length > cap,
+    message_count: Number(countRow?.n || 0),
+  };
+}
+
 export async function listOnlineVisitors(db: D1Database, withinSeconds: number): Promise<OnlineVisitorRow[]> {
   const window = Math.max(15, Math.min(300, Math.trunc(withinSeconds)));
   const result = await db.prepare(

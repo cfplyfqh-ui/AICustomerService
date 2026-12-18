@@ -59,8 +59,8 @@
     tr:last-child{border-bottom:none;}
     th{text-align:left;padding:8px 6px;color:var(--muted);font-weight:500;}
     td{padding:10px 6px;}
-    .main:has(#page-inbox.active){padding:16px;overflow:hidden;}
-    #page-inbox.active{display:flex;flex-direction:column;height:calc(100vh - 32px);}
+    .main:has(#page-inbox.active),.main:has(#page-history.active){padding:16px;overflow:hidden;}
+    #page-inbox.active,#page-history.active{display:flex;flex-direction:column;height:calc(100vh - 32px);}
     .inbox{flex:1;min-height:0;display:grid;grid-template-columns:300px 1fr;background:#fff;border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.04);}
     .inbox-list{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:#fbfcfd;}
     .inbox-head{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;}
@@ -98,10 +98,20 @@
     .composer button{flex-shrink:0;}
     .chat-placeholder{margin:auto;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
     .chat-placeholder i{font-size:28px;color:#93c5fd;display:block;margin-bottom:8px;}
+    .history-search{padding:0 12px 10px;}
+    .history-search-row{display:flex;gap:8px;}
+    .history-search-row input{flex:1;}
+    .history-search-row .btn{flex-shrink:0;padding:9px 12px;}
+    .history-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-top:1px solid var(--border);background:#fff;}
+    .history-pager button,.history-older{border:1px solid var(--border);background:#fff;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;color:var(--text);}
+    .history-pager button:disabled{opacity:.4;cursor:default;}
+    .history-pager span{font-size:12px;color:var(--muted);}
+    .history-older{align-self:center;border-radius:999px;color:var(--muted);}
+    .visitor-time{font-size:11px;color:var(--muted);flex-shrink:0;}
     @media(max-width:700px){
       .shell{flex-direction:column;}.sidebar{width:100%;height:auto;position:static;}.fg{grid-template-columns:1fr;}
-      .main:has(#page-inbox.active){padding:0;}
-      #page-inbox.active{height:calc(100vh - 148px);}
+      .main:has(#page-inbox.active),.main:has(#page-history.active){padding:0;}
+      #page-inbox.active,#page-history.active{height:calc(100vh - 148px);}
       .inbox{grid-template-columns:1fr;border:0;border-radius:0;}
       .inbox.chatting .inbox-list{display:none;}
       .inbox:not(.chatting) .inbox-chat{display:none;}
@@ -115,6 +125,7 @@
     <div class="sidebar-logo"><h2><i class="fas fa-headset"></i> AI 客服系统</h2><p>后台管理</p></div>
     <a class="nav-item active" href="#" onclick="nav('overview');return false;"><i class="fas fa-chart-line"></i> 概览</a>
     <a class="nav-item" href="#" onclick="nav('inbox');return false;"><i class="fas fa-comments"></i> 在线会话</a>
+    <a class="nav-item" href="#" onclick="nav('history');return false;"><i class="fas fa-clock-rotate-left"></i> 历史会话</a>
     <a class="nav-item" href="#" onclick="nav('ai');return false;"><i class="fas fa-robot"></i> AI 配置</a>
     <a class="nav-item" href="#" onclick="nav('wechat');return false;"><i class="fab fa-weixin"></i> 微信公众号</a>
     <a class="nav-item" href="#" onclick="nav('douyin');return false;"><i class="fab fa-tiktok"></i> 抖店客服</a>
@@ -151,6 +162,36 @@
             <input id="staff-input" maxlength="2000" placeholder="输入消息，主动联系这位访客" disabled />
             <button class="btn bp" id="staff-send" type="submit" disabled>发送</button>
           </form>
+        </section>
+      </div>
+    </div>
+
+    <div class="page" id="page-history">
+      <div class="inbox" id="history">
+        <aside class="inbox-list">
+          <div class="inbox-head"><h3>历史会话</h3><span class="count-pill" id="history-count">0</span></div>
+          <form class="history-search" onsubmit="searchHistory(event)">
+            <div class="history-search-row">
+              <input id="history-q" maxlength="40" placeholder="搜索内容或访客编号" />
+              <button class="btn bp" type="submit">搜索</button>
+            </div>
+          </form>
+          <div class="visitor-scroll" id="history-list"><div class="empty-note">正在读取历史会话…</div></div>
+          <div class="history-pager">
+            <button id="history-prev" type="button" onclick="changeHistoryPage(-1)" disabled>上一页</button>
+            <span id="history-page">1 / 1</span>
+            <button id="history-next" type="button" onclick="changeHistoryPage(1)" disabled>下一页</button>
+          </div>
+        </aside>
+        <section class="inbox-chat">
+          <div class="chat-head">
+            <div>
+              <button class="back-btn" type="button" onclick="closeHistoryChat()">返回</button>
+              <strong id="history-title">选择一条会话</strong>
+              <span id="history-state">这里可以查看迁移过来的聊天记录和图片</span>
+            </div>
+          </div>
+          <div class="thread" id="history-thread"><div class="chat-placeholder"><i class="fas fa-clock-rotate-left"></i>从左侧选择会话，查看完整内容和图片。</div></div>
         </section>
       </div>
     </div>
@@ -455,6 +496,7 @@ function nav(id) {
   localStorage.setItem('tab', id);
   if (id === 'inbox') startInbox();
   else stopInbox();
+  if (id === 'history') loadHistorySessions();
   if (id === 'faq') loadFaqs();
 }
 function stopInbox() {
@@ -630,6 +672,196 @@ function sendStaffMessage(event) {
     document.getElementById('staff-send').disabled = false;
     input.value = text;
   });
+}
+var historyState = { q: "", page: 1, pages: 1, sessionId: "", oldestId: 0, hasOlder: false, rendered: {}, request: 0, loadingOlder: false };
+function searchHistory(event) {
+  event.preventDefault();
+  historyState.q = document.getElementById('history-q').value.trim();
+  historyState.page = 1;
+  resetHistoryThread();
+  loadHistorySessions();
+}
+function changeHistoryPage(delta) {
+  var next = historyState.page + delta;
+  if (next < 1 || next > historyState.pages) return;
+  historyState.page = next;
+  loadHistorySessions();
+}
+function resetHistoryThread() {
+  historyState.sessionId = "";
+  historyState.oldestId = 0;
+  historyState.hasOlder = false;
+  historyState.rendered = {};
+  document.getElementById('history').classList.remove('chatting');
+  document.getElementById('history-title').textContent = '选择一条会话';
+  document.getElementById('history-state').textContent = '这里可以查看迁移过来的聊天记录和图片';
+  document.getElementById('history-thread').innerHTML = '<div class="chat-placeholder"><i class="fas fa-clock-rotate-left"></i>从左侧选择会话，查看完整内容和图片。</div>';
+}
+function closeHistoryChat() {
+  document.getElementById('history').classList.remove('chatting');
+}
+function loadHistorySessions() {
+  var requested = historyState.q + '|' + historyState.page;
+  var url = '/admin/api/history/sessions?page=' + encodeURIComponent(String(historyState.page)) + '&q=' + encodeURIComponent(historyState.q);
+  return inboxJson(url).then(function(data) {
+    if (requested !== historyState.q + '|' + historyState.page) return;
+    var payload = (data && data.data) || {};
+    var sessions = payload.sessions || [];
+    historyState.pages = Math.max(1, Number(payload.pages) || 1);
+    historyState.page = Math.max(1, Number(payload.page) || historyState.page);
+    document.getElementById('history-count').textContent = String(payload.total || 0);
+    document.getElementById('history-page').textContent = historyState.page + ' / ' + historyState.pages;
+    document.getElementById('history-prev').disabled = historyState.page <= 1;
+    document.getElementById('history-next').disabled = historyState.page >= historyState.pages;
+    var list = document.getElementById('history-list');
+    if (!list.dataset.bound) {
+      list.dataset.bound = '1';
+      list.addEventListener('click', function(event) {
+        var button = event.target.closest('.visitor');
+        if (button) openHistory(button.getAttribute('data-session'));
+      });
+    }
+    if (!sessions.length) {
+      list.innerHTML = '<div class="empty-note">' + (historyState.q ? '没有找到匹配的会话。' : '还没有历史会话。') + '</div>';
+      return;
+    }
+    list.innerHTML = sessions.map(function(item) {
+      var active = item.session_id === historyState.sessionId ? ' active' : '';
+      var mark = (item.label.split(' ').pop() || '客').slice(0, 2);
+      return '<button type="button" class="visitor' + active + '" data-session="' + escapeText(item.session_id) + '">' +
+        '<span class="avatar" style="background:hsl(' + hueOf(item.session_id) + ' 62% 48%)">' + escapeText(mark) + '</span>' +
+        '<span class="visitor-meta"><span class="visitor-row"><span class="visitor-name">' + escapeText(item.label) + '</span>' +
+        '<span class="visitor-time">' + escapeText(stamp(item.updated_at)) + '</span></span>' +
+        '<span class="visitor-preview">' + escapeText(item.message_count + ' 条 · ' + item.preview) + '</span></span></button>';
+    }).join('');
+  }).catch(function() {});
+}
+function historyWho(message) {
+  if (message.role === 'user') return '访客';
+  if (message.source === 'staff') return '客服';
+  if (message.source === 'telegram') return 'Telegram';
+  if (message.source === 'faq') return '标准问答';
+  if (message.source === 'order' || message.source === 'logistics') return '查询';
+  return 'AI';
+}
+function buildHistoryBubble(message) {
+  if (!message || !message.id || historyState.rendered[message.id]) return null;
+  historyState.rendered[message.id] = true;
+  var id = Number(message.id) || 0;
+  if (!historyState.oldestId || id < historyState.oldestId) historyState.oldestId = id;
+  var mine = message.role !== 'user';
+  var ai = mine && message.source !== 'staff' && message.source !== 'telegram';
+  var el = document.createElement('div');
+  el.className = 'bubble ' + (ai ? 'ai' : (mine ? 'right' : 'left'));
+  var whoEl = document.createElement('span');
+  whoEl.className = 'who';
+  whoEl.textContent = historyWho(message);
+  el.appendChild(whoEl);
+  if (message.msg_type === 'image' && message.media_url) {
+    var img = document.createElement('img');
+    img.src = message.media_url;
+    img.alt = '聊天图片';
+    el.appendChild(img);
+  }
+  if (message.content) {
+    var text = document.createElement('div');
+    text.textContent = message.content;
+    el.appendChild(text);
+  }
+  var when = document.createElement('span');
+  when.className = 'when';
+  when.textContent = stamp(message.created_at);
+  el.appendChild(when);
+  return el;
+}
+function openHistory(sessionId) {
+  if (!sessionId) return;
+  historyState.sessionId = sessionId;
+  historyState.oldestId = 0;
+  historyState.hasOlder = false;
+  historyState.rendered = {};
+  historyState.loadingOlder = false;
+  historyState.request += 1;
+  document.getElementById('history').classList.add('chatting');
+  document.getElementById('history-thread').innerHTML = '';
+  document.querySelectorAll('#history-list .visitor').forEach(function(button) {
+    button.classList.toggle('active', button.getAttribute('data-session') === sessionId);
+  });
+  loadHistoryMessages(false);
+}
+function loadOlderHistory() {
+  if (!historyState.sessionId || !historyState.hasOlder || historyState.loadingOlder) return;
+  historyState.loadingOlder = true;
+  var button = document.getElementById('history-older');
+  if (button) button.disabled = true;
+  loadHistoryMessages(true);
+}
+function loadHistoryMessages(older) {
+  if (!historyState.sessionId) return Promise.resolve();
+  var requested = historyState.sessionId;
+  var token = historyState.request;
+  var thread = document.getElementById('history-thread');
+  var beforeHeight = older ? thread.scrollHeight : 0;
+  var url = '/admin/api/history/messages?session_id=' + encodeURIComponent(requested);
+  if (older && historyState.oldestId) url += '&before_id=' + encodeURIComponent(String(historyState.oldestId));
+  return inboxJson(url).then(function(data) {
+    if (token !== historyState.request || requested !== historyState.sessionId) return;
+    historyState.loadingOlder = false;
+    if (!data || data.code !== 200 || !data.data) {
+      var failed = document.getElementById('history-older');
+      if (failed) failed.disabled = false;
+      return;
+    }
+    var payload = data.data;
+    document.getElementById('history-title').textContent = payload.label || '历史会话';
+    var state = '只读 · 共 ' + (payload.message_count || 0) + ' 条';
+    if (payload.reason_label) state += ' · ' + payload.reason_label;
+    if (payload.updated_at) state += ' · 最近 ' + stamp(payload.updated_at);
+    document.getElementById('history-state').textContent = state;
+    historyState.hasOlder = !!payload.has_older;
+    var messages = payload.messages || [];
+    if (!older) thread.innerHTML = '';
+    var olderButton = document.getElementById('history-older');
+    if (!olderButton) {
+      olderButton = document.createElement('button');
+      olderButton.id = 'history-older';
+      olderButton.type = 'button';
+      olderButton.className = 'history-older';
+      olderButton.textContent = '更早的消息';
+      olderButton.onclick = loadOlderHistory;
+      thread.insertBefore(olderButton, thread.firstChild);
+    }
+    olderButton.hidden = !historyState.hasOlder;
+    olderButton.disabled = false;
+    if (!messages.length && !older) {
+      var empty = document.createElement('div');
+      empty.className = 'chat-placeholder';
+      empty.innerHTML = '<i class="fas fa-comment-slash"></i>这条会话没有消息。';
+      thread.appendChild(empty);
+      return;
+    }
+    var anchor = older ? olderButton.nextSibling : null;
+    messages.forEach(function(message) {
+      var el = buildHistoryBubble(message);
+      if (!el) return;
+      if (older) thread.insertBefore(el, anchor);
+      else thread.appendChild(el);
+    });
+    if (older) thread.scrollTop += thread.scrollHeight - beforeHeight;
+    else requestAnimationFrame(function() { thread.scrollTop = thread.scrollHeight; });
+  }).catch(function() {
+    historyState.loadingOlder = false;
+    var button = document.getElementById('history-older');
+    if (button) button.disabled = false;
+  });
+}
+function stamp(value) {
+  if (!value) return '';
+  var date = new Date(String(value).replace(' ', 'T') + 'Z');
+  if (isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(date);
 }
 function releaseToAi() {
   if (!inboxState.sessionId) return;
