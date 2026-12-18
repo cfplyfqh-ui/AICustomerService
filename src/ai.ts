@@ -1,8 +1,10 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { buildRulePrompt, chunkLabel, composeHandoff, extractToolMarker, matchFaq } from "./assist";
 import {
   getMessagesRange,
   getRecentChatMessages,
   getSessionMemory,
+  listEnabledFaqs,
   loadKbText,
   loadSettings,
   saveSettings,
@@ -10,16 +12,17 @@ import {
 } from "./db";
 import { detectIntent } from "./intent";
 import { retrieveContextFromText } from "./rag";
+import { callAssistantTool, enabledTools, toolForMessage } from "./tools";
 import type { AiResult, Settings } from "./types";
 import { beijingParts } from "./util";
 
 const DASHSCOPE_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation";
-const HUMAN_TAKEOVER_REPLY = "这个问题我暂时无法准确判断，已为您转人工客服，请稍候。";
 const NO_ANSWER_SENTINEL = "[[NO_ANSWER]]";
+const POLICY_SENTINEL = "[[POLICY]]";
 const MODEL_TIMEOUT_MS = 20000;
 
-function result(reply: string, answered = true, reason = ""): AiResult {
-  return { reply, answered, reason };
+function result(reply: string, answered = true, reason = "", extra: Partial<AiResult> = {}): AiResult {
+  return { reply, answered, reason, handoff: false, source: "bot", detail: "", ...extra };
 }
 
 function buildOpenAiUrl(apiBase: string): string {
@@ -224,21 +227,57 @@ export async function testApiStatus(db: D1Database): Promise<string> {
   return `检测完成: ${reply}`;
 }
 
-export async function aiReply(db: D1Database, content: string, sessionId = ""): Promise<AiResult> {
+function ruleNote(settings: Settings): string {
+  const used = [
+    settings.guardrails_text.trim() ? "禁止事项" : "",
+    settings.guidelines_text.trim() ? "回复语气" : "",
+    settings.scenarios_text.trim() ? "场景步骤" : "",
+  ].filter(Boolean);
+  return used.length ? `规则：${used.join("、")}` : "";
+}
+
+async function finishTool(
+  settings: Settings,
+  name: "order" | "logistics",
+  query: string,
+  sessionId: string,
+): Promise<AiResult> {
+  const label = name === "order" ? "订单查询" : "物流查询";
+  const tool = await callAssistantTool(settings, name, query, sessionId);
+  if (tool.ok && tool.handoff) {
+    return result(tool.reply, true, "cannot_answer", { handoff: true, source: name, detail: label });
+  }
+  if (tool.ok) return result(tool.reply, true, name, { source: name, detail: label });
+  return result(composeHandoff(settings.handoff_message, settings.human_service_url), true, "tool_failed", {
+    handoff: true,
+    source: name,
+    detail: label,
+  });
+}
+
+export async function aiReply(db: D1Database, content: string, sessionId = "", options: { dryRun?: boolean } = {}): Promise<AiResult> {
   try {
     const settings = await loadSettings(db);
-    if (!settings.ai_enabled) return result("", false, "ai_disabled");
-    if (!settings.api_key) {
-      await updateApiStatus(db, "error", "未配置 API Key");
-      return result("AI 配置缺失：请在后台填写 API Key。");
-    }
+    if (!settings.ai_enabled) return result("", false, "ai_disabled", { detail: "AI 开关已关闭" });
     const intent = detectIntent(content, settings.intent_rules_text);
     console.log("[intent]", intent);
-    if (intent === "greeting") return result("你好！有什么可以帮到你的吗？");
+    if (intent === "greeting") return result("你好！有什么可以帮到你的吗？", true, "greeting", { detail: "问候" });
     if (intent === "service") {
-      const humanUrl = settings.human_service_url.trim();
-      if (humanUrl) return result(`正在为您转接人工客服，请点击链接跳转：${humanUrl}`);
-      return result(HUMAN_TAKEOVER_REPLY);
+      return result(composeHandoff(settings.handoff_message, settings.human_service_url), true, "customer_requested", {
+        handoff: true,
+        detail: "顾客要求人工",
+      });
+    }
+    const faqHit = matchFaq(content, await listEnabledFaqs(db));
+    if (faqHit) {
+      return result(faqHit.faq.answer.trim(), true, "faq", { source: "faq", detail: faqHit.faq.question });
+    }
+    const memorySession = options.dryRun ? "" : sessionId;
+    const directTool = toolForMessage(settings, content);
+    if (directTool) return finishTool(settings, directTool, content, memorySession);
+    if (!settings.api_key) {
+      await updateApiStatus(db, "error", "未配置 API Key");
+      return result("AI 配置缺失：请在后台填写 API Key。", true, "missing_key", { detail: "未配置 API Key" });
     }
 
     const now = beijingParts();
@@ -250,12 +289,12 @@ export async function aiReply(db: D1Database, content: string, sessionId = ""): 
     let longMemory = "";
     let recentHistory = "";
     if (settings.memory_enabled) {
-      const memory = await ensureLongTermMemory(db, settings, sessionId, settings.memory_keep_recent_messages);
+      const memory = await ensureLongTermMemory(db, settings, memorySession, settings.memory_keep_recent_messages);
       longMemory = memory.memory_summary;
       recentHistory = memory.recent_history;
-    } else if (sessionId) {
+    } else if (memorySession) {
       try {
-        recentHistory = dialogLines(await getRecentChatMessages(db, sessionId, settings.memory_history_window)).join("\n");
+        recentHistory = dialogLines(await getRecentChatMessages(db, memorySession, settings.memory_history_window)).join("\n");
       } catch (error) {
         console.log("[history] 获取会话历史失败:", String(error));
       }
@@ -267,28 +306,34 @@ export async function aiReply(db: D1Database, content: string, sessionId = ""): 
       enhancedQuery(content, historyText, settings.memory_rag_tail_chars),
       await loadKbText(db),
     );
+    const handoff = (reason: string, detail: string) => result(
+      composeHandoff(settings.handoff_message, settings.human_service_url),
+      true,
+      reason,
+      { handoff: true, detail },
+    );
     if (!retrieved) {
-      console.log("[rag] 未命中知识库，AI 无法回复，转人工");
-      return result("", false, "知识库未命中");
+      console.log("[rag] 未命中知识库，转人工");
+      return handoff("missing_knowledge", "知识库未命中");
     }
     console.log("[rag] 命中知识库，携带上下文");
-    const systemPrompt = "现在你是本店的智能客服，请结合知识片段和会话历史回答问题。只能基于给定的知识库片段回答，不得编造或引用知识库之外的内容。"
-      + `若知识库片段无法充分回答用户的问题，请只输出固定标记 ${NO_ANSWER_SENTINEL}，不要输出任何解释或其它内容。`
-      + "当用户出现“这个/它/怎么吃/多少钱”等省略问法时，优先从会话历史补全指代对象。回答简洁、准确，不要添加无关内容。";
+    const tools = enabledTools(settings);
+    const systemPrompt = buildRulePrompt(settings.guardrails_text, settings.guidelines_text, settings.scenarios_text, tools);
     const parts = [`【知识库片段】\n${retrieved}`];
     if (longMemory) parts.push(`【长期会话摘要】\n${longMemory}`);
     if (recentHistory) parts.push(`【近期会话原文】\n${recentHistory}`);
     parts.push(`【时间信息】\n${timeContext}`, `【用户问题】\n${content}`);
     const reply = await callModel(db, settings, systemPrompt, parts.join("\n\n"));
     console.log("[ai_reply]", reply.slice(0, 80));
-    if (!reply.trim() || reply.includes(NO_ANSWER_SENTINEL)) {
-      console.log("[ai_reply] 知识库片段无法回答，转人工");
-      return result("", false, "知识库片段无法回答");
-    }
-    return result(reply, true);
+    const marker = extractToolMarker(reply);
+    if (marker) return finishTool(settings, marker, content, memorySession);
+    const detail = [chunkLabel(retrieved), ruleNote(settings)].filter(Boolean).join("；");
+    if (reply.includes(POLICY_SENTINEL)) return handoff("policy", detail || "超出回答范围");
+    if (!reply.trim() || reply.includes(NO_ANSWER_SENTINEL)) return handoff("cannot_answer", detail || "无法准确回答");
+    return result(reply, true, "model", { detail });
   } catch (error) {
     await updateApiStatus(db, "error", `运行异常: ${String(error)}`);
     console.log("[ai_reply] 异常:", String(error));
-    return result("抱歉，处理你的问题时出现了问题，请稍后再试。");
+    return result("抱歉，处理你的问题时出现了问题，请稍后再试。", true, "error");
   }
 }

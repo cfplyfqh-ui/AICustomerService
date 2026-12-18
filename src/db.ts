@@ -1,5 +1,5 @@
 import defaultKb from "../seed/knowledge_base.txt";
-import type { ChatMessage, Settings } from "./types";
+import type { AiResult, ChatMessage, Settings } from "./types";
 import { normalizeSettings } from "./settings";
 import { beijingParts } from "./util";
 
@@ -51,6 +51,132 @@ export async function setChatSessionStatus(db: D1Database, sessionId: string, st
   ).bind(status, sessionId).run();
 }
 
+export async function markHandoff(db: D1Database, sessionId: string, reason: string): Promise<void> {
+  await db.prepare(
+    `UPDATE chat_sessions
+     SET status = 'human', handoff_reason = ?, handoff_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+     WHERE session_id = ?`,
+  ).bind(reason, sessionId).run();
+}
+
+export async function clearHandoff(db: D1Database, sessionId: string): Promise<void> {
+  await db.prepare(
+    `UPDATE chat_sessions
+     SET status = 'active', handoff_reason = '', handoff_at = '', updated_at = CURRENT_TIMESTAMP
+     WHERE session_id = ?`,
+  ).bind(sessionId).run();
+}
+
+export async function getChatSessionMeta(db: D1Database, sessionId: string): Promise<{ status: string; handoff_reason: string } | null> {
+  const row = await db.prepare(
+    "SELECT status, handoff_reason FROM chat_sessions WHERE session_id = ?",
+  ).bind(sessionId).first<{ status: string; handoff_reason: string }>();
+  return row ? { status: row.status, handoff_reason: row.handoff_reason || "" } : null;
+}
+
+export interface FaqRow {
+  id: number;
+  question: string;
+  answer: string;
+  keywords: string;
+  enabled: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FaqSuggestionRow {
+  id: number;
+  question: string;
+  answer: string;
+  source_session_id: string;
+  status: string;
+  created_at: string;
+}
+
+export async function listFaqs(db: D1Database): Promise<FaqRow[]> {
+  const result = await db.prepare(
+    "SELECT id, question, answer, keywords, enabled, created_at, updated_at FROM faqs ORDER BY id DESC LIMIT 200",
+  ).all<FaqRow>();
+  return result.results || [];
+}
+
+export async function listEnabledFaqs(db: D1Database): Promise<FaqRow[]> {
+  const result = await db.prepare(
+    "SELECT id, question, answer, keywords, enabled, created_at, updated_at FROM faqs WHERE enabled = 1 ORDER BY id DESC LIMIT 200",
+  ).all<FaqRow>();
+  return result.results || [];
+}
+
+export async function insertFaq(db: D1Database, question: string, answer: string, keywords: string): Promise<number> {
+  const inserted = await db.prepare(
+    "INSERT INTO faqs (question, answer, keywords, enabled) VALUES (?, ?, ?, 1)",
+  ).bind(question, answer, keywords).run();
+  return Number(inserted.meta.last_row_id || 0);
+}
+
+export async function setFaqEnabled(db: D1Database, id: number, enabled: boolean): Promise<void> {
+  await db.prepare(
+    "UPDATE faqs SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+  ).bind(enabled ? 1 : 0, id).run();
+}
+
+export async function deleteFaq(db: D1Database, id: number): Promise<void> {
+  await db.prepare("DELETE FROM faqs WHERE id = ?").bind(id).run();
+}
+
+export async function listFaqSuggestions(db: D1Database): Promise<FaqSuggestionRow[]> {
+  const result = await db.prepare(
+    `SELECT id, question, answer, source_session_id, status, created_at
+     FROM faq_suggestions WHERE status = 'pending' ORDER BY id DESC LIMIT 50`,
+  ).all<FaqSuggestionRow>();
+  return result.results || [];
+}
+
+export async function extractFaqSuggestions(db: D1Database): Promise<number> {
+  const pairs = await db.prepare(
+    `SELECT m.session_id AS session_id, m.content AS answer,
+            (SELECT u.content FROM chat_messages u
+             WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id
+             ORDER BY u.id DESC LIMIT 1) AS question
+     FROM chat_messages m
+     WHERE m.source = 'staff' AND m.msg_type = 'text' AND length(m.content) BETWEEN 2 AND 500
+     ORDER BY m.id DESC
+     LIMIT 40`,
+  ).all<{ session_id: string; answer: string; question: string | null }>();
+  let added = 0;
+  for (const pair of pairs.results || []) {
+    const question = String(pair.question || "").replace(/\s+/g, " ").trim();
+    const answer = String(pair.answer || "").replace(/\s+/g, " ").trim();
+    if (question.length < 2 || question.length > 200 || answer.length < 2) continue;
+    const exists = await db.prepare(
+      `SELECT 1 AS found FROM faqs WHERE question = ?
+       UNION ALL
+       SELECT 1 AS found FROM faq_suggestions WHERE question = ? AND status = 'pending'
+       LIMIT 1`,
+    ).bind(question, question).first<{ found: number }>();
+    if (exists) continue;
+    await db.prepare(
+      "INSERT INTO faq_suggestions (question, answer, source_session_id, status) VALUES (?, ?, ?, 'pending')",
+    ).bind(question, answer.slice(0, 2000), pair.session_id || "").run();
+    added += 1;
+  }
+  return added;
+}
+
+export async function approveFaqSuggestion(db: D1Database, id: number): Promise<number> {
+  const row = await db.prepare(
+    "SELECT question, answer FROM faq_suggestions WHERE id = ? AND status = 'pending'",
+  ).bind(id).first<{ question: string; answer: string }>();
+  if (!row) return 0;
+  const faqId = await insertFaq(db, row.question, row.answer, "");
+  await db.prepare("UPDATE faq_suggestions SET status = 'approved' WHERE id = ?").bind(id).run();
+  return faqId;
+}
+
+export async function dismissFaqSuggestion(db: D1Database, id: number): Promise<void> {
+  await db.prepare("UPDATE faq_suggestions SET status = 'dismissed' WHERE id = ? AND status = 'pending'").bind(id).run();
+}
+
 export async function getChatSessionStatus(db: D1Database, sessionId: string): Promise<string | null> {
   const row = await db.prepare("SELECT status FROM chat_sessions WHERE session_id = ?").bind(sessionId).first<{ status: string }>();
   return row?.status ?? null;
@@ -65,6 +191,7 @@ export async function touchPresence(db: D1Database, sessionId: string): Promise<
 export interface OnlineVisitorRow {
   session_id: string;
   status: string;
+  handoff_reason: string;
   last_seen_at: string;
   last_role: string;
   last_type: string;
@@ -74,7 +201,7 @@ export interface OnlineVisitorRow {
 export async function listOnlineVisitors(db: D1Database, withinSeconds: number): Promise<OnlineVisitorRow[]> {
   const window = Math.max(15, Math.min(300, Math.trunc(withinSeconds)));
   const result = await db.prepare(
-    `SELECT s.session_id, s.status, s.last_seen_at,
+    `SELECT s.session_id, s.status, s.handoff_reason, s.last_seen_at,
             COALESCE(m.role, '') AS last_role,
             COALESCE(m.msg_type, '') AS last_type,
             COALESCE(m.content, '') AS last_content
@@ -111,6 +238,15 @@ export async function addChatMessage(
     "UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP, log_text = log_text || ? WHERE session_id = ?",
   ).bind(logLine(role, content, source, msgType, mediaUrl), sessionId).run();
   return Number(inserted.meta.last_row_id || 0);
+}
+
+export async function persistAiResult(db: D1Database, sessionId: string, outcome: AiResult): Promise<number> {
+  let id = 0;
+  if (outcome.reply) {
+    id = await addChatMessage(db, sessionId, "assistant", outcome.reply, outcome.source || "bot");
+  }
+  if (outcome.handoff) await markHandoff(db, sessionId, outcome.reason || "cannot_answer");
+  return id;
 }
 
 export async function getChatHistory(db: D1Database, sessionId: string, afterId = 0, limit = 100): Promise<ChatMessage[]> {

@@ -5,6 +5,7 @@ import {
   ensureChatSession,
   getChatSessionStatus,
   loadSettings,
+  persistAiResult,
   setChatSessionStatus,
 } from "../db";
 import { douyinText, sendDouyinMessage, verifyDouyinRequest } from "../douyin";
@@ -49,9 +50,10 @@ export function registerPlatforms(app: App): void {
         const sessionId = `wechat_${source}`;
         await ensureChatSession(c.env.DB, sessionId);
         await addChatMessage(c.env.DB, sessionId, "user", userText, "wechat");
+        if (await getChatSessionStatus(c.env.DB, sessionId) === "human") return c.text("success");
         const result = await aiReply(c.env.DB, userText, sessionId);
-        if (!result.answered || !result.reply) return c.text("success");
-        await addChatMessage(c.env.DB, sessionId, "assistant", result.reply, "bot");
+        await persistAiResult(c.env.DB, sessionId, result);
+        if (!result.reply) return c.text("success");
         return c.body(wechatTextReply(source, account, result.reply), 200, {
           "Content-Type": "application/xml; charset=utf-8",
         });
@@ -87,9 +89,10 @@ export function registerPlatforms(app: App): void {
       await ensureChatSession(c.env.DB, sessionId);
       await addChatMessage(c.env.DB, sessionId, "user", content, "douyin");
       if (!settings.douyin_access_token || !settings.douyin_app_key) return c.json({ errno: 0, message: "ok" });
+      if (await getChatSessionStatus(c.env.DB, sessionId) === "human") return c.json({ errno: 0, message: "ok" });
       const result = await aiReply(c.env.DB, content, sessionId);
-      if (!result.answered || !result.reply) return c.json({ errno: 0, message: "ok" });
-      await addChatMessage(c.env.DB, sessionId, "assistant", result.reply, "bot");
+      await persistAiResult(c.env.DB, sessionId, result);
+      if (!result.reply) return c.json({ errno: 0, message: "ok" });
       await sendDouyinMessage(settings, String(data.shop_id || ""), fromUser, result.reply);
       return c.json({ errno: 0, message: "ok" });
     } catch (error) {

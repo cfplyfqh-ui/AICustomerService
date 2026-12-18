@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 import { aiReply } from "../ai";
-import { addChatMessage, ensureChatSession, getChatHistory, getChatSessionStatus, setChatSessionStatus, touchPresence } from "../db";
+import { addChatMessage, ensureChatSession, getChatHistory, getChatSessionStatus, persistAiResult, setChatSessionStatus, touchPresence } from "../db";
 import { readForm, readJson } from "../http";
 import { detectImageExt, imageTooLarge, mediaUrl, saveImage } from "../media";
 import { closeTopicForSession, forwardAssistantMessage, forwardCustomerMessage, forwardCustomerPhoto, forwardHumanTakeoverNotice } from "../telegram";
@@ -27,18 +27,17 @@ export function registerChat(app: App): void {
       });
     }
     const result = await aiReply(c.env.DB, message, sessionId);
-    if (result.answered && result.reply) {
-      const replyMessageId = await addChatMessage(c.env.DB, sessionId, "assistant", result.reply, "bot");
-      await forwardAssistantMessage(c.env.DB, sessionId, result.reply);
-      return c.json({
-        code: 200,
-        data: { reply: result.reply, answered: true, user_message_id: userMessageId, reply_message_id: replyMessageId },
-      });
-    }
-    await forwardHumanTakeoverNotice();
+    const replyMessageId = await persistAiResult(c.env.DB, sessionId, result);
+    if (result.reply) await forwardAssistantMessage(c.env.DB, sessionId, result.reply);
+    if (result.handoff || !result.answered) await forwardHumanTakeoverNotice();
     return c.json({
       code: 200,
-      data: { reply: "", answered: false, user_message_id: userMessageId, reply_message_id: 0 },
+      data: {
+        reply: result.reply,
+        answered: Boolean(result.reply),
+        user_message_id: userMessageId,
+        reply_message_id: replyMessageId,
+      },
     });
   });
 

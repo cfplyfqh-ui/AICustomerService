@@ -122,7 +122,8 @@
     <a class="nav-item" href="#" onclick="nav('telegram');return false;"><i class="fab fa-telegram"></i> Telegram 桥接</a>
     <div class="nav-sep"></div>
     <a class="nav-item" href="#" onclick="nav('kb');return false;"><i class="fas fa-book"></i> 知识库</a>
-    <a class="nav-item" href="#" onclick="nav('intent');return false;"><i class="fas fa-bullseye"></i> 意图规则</a>
+    <a class="nav-item" href="#" onclick="nav('intent');return false;"><i class="fas fa-bullseye"></i> 回复规则</a>
+    <a class="nav-item" href="#" onclick="nav('faq');return false;"><i class="fas fa-comment-dots"></i> 标准问答</a>
     <div class="nav-sep"></div>
     <a class="nav-item" href="/logout"><i class="fas fa-sign-out-alt"></i> 退出登录</a>
   </nav>
@@ -222,6 +223,30 @@
       </div>
       <form method="post" action="/admin/check_api"><button class="btn bt" type="submit">检测当前 API 状态</button></form>
       <div class="card" style="margin-top:24px;">
+        <div class="card-title"><i class="fas fa-flask"></i> 试一试</div>
+        <p class="tip">使用已经保存的配置。输入框里还没保存的内容不会生效，也不会写入真实会话或会话记忆。</p>
+        <textarea id="play-q" style="width:100%;min-height:80px;" placeholder="输入一句顾客可能说的话"></textarea>
+        <div class="br"><button class="btn bp" type="button" id="play-btn" onclick="runPlayground()">试一试</button></div>
+        <pre id="play-out" style="white-space:pre-wrap;margin:12px 0 0;font-size:13px;"></pre>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-plug"></i> 商城查询工具</div>
+        <form method="post" action="/admin/save_settings">
+          <div class="fg">
+            <label>订单查询地址</label>
+            <input name="order_api_url" placeholder="https://商城域名/api/cs/order" />
+            <label>订单查询令牌</label>
+            <input name="order_api_token" placeholder="留空表示不发送 Authorization" />
+            <label>物流查询地址</label>
+            <input name="logistics_api_url" placeholder="https://商城域名/api/cs/logistics" />
+            <label>物流查询令牌</label>
+            <input name="logistics_api_token" placeholder="留空表示不发送 Authorization" />
+          </div>
+          <p class="tip">留空则不调用。只接受公网 https 地址。顾客问订单或物流时，系统会把原话 POST 给对应接口，请求体为 {"tool":"order 或 logistics","query":"顾客原话","session_id":"会话编号"}，接口返回 {"reply":"给顾客的话","handoff":false}。</p>
+          <div class="br"><button class="btn bp" type="submit">保存查询工具</button></div>
+        </form>
+      </div>
+      <div class="card" style="margin-top:24px;">
         <div class="card-title"><i class="fas fa-user-shield"></i> 修改管理员凭证</div>
         <form method="post" action="/admin/change_password">
           <div class="fg">
@@ -304,7 +329,7 @@
             <label>人工客服跳转链接</label>
             <input name="human_service_url" placeholder="如：https://work.weixin.qq.com/kfid/xxx" />
           </div>
-          <p class="tip">当用户触发“人工客服”意图时，AI 将回复此跳转链接。留空则不回复链接。</p>
+          <p class="tip">转人工时，这条链接会附在「回复规则」里的交接语后面。留空则只发送交接语。</p>
           <div class="br"><button class="btn bp" type="submit">保存 H5 配置</button></div>
         </form>
       </div>
@@ -371,14 +396,47 @@
     </div>
 
     <div class="page" id="page-intent">
-      <div class="page-title"><i class="fas fa-bullseye"></i> 意图规则配置</div>
-      <div class="page-sub">自定义关键词规则，覆盖默认意图识别逻辑</div>
+      <div class="page-title"><i class="fas fa-bullseye"></i> 回复规则</div>
+      <div class="page-sub">问候和「转人工」仍走关键词。其余问题会带上禁止事项、语气和场景步骤。</div>
       <div class="card">
         <form method="post" action="/admin/save_settings">
-          <textarea name="intent_rules_text" style="width:100%;min-height:160px;" placeholder="每行一个规则，格式：意图名:关键词1,关键词2"></textarea>
-          <p class="tip">未填写则使用系统默认规则。保存后立即生效。</p>
-          <div class="br"><button class="btn bp" type="submit">保存意图规则</button></div>
+          <label>关键词规则</label>
+          <textarea name="intent_rules_text" style="width:100%;min-height:100px;" placeholder="每行一个规则，格式：意图名:关键词1,关键词2"></textarea>
+          <label>禁止事项</label>
+          <textarea name="guardrails_text" style="width:100%;min-height:90px;" placeholder="例如：不提供医疗或法律建议；不知道价格和发货时间时不要编造"></textarea>
+          <label>回复语气</label>
+          <textarea name="guidelines_text" style="width:100%;min-height:70px;" placeholder="例如：不超过三句，先回答再补充"></textarea>
+          <label>场景步骤</label>
+          <textarea name="scenarios_text" style="width:100%;min-height:90px;" placeholder="例如：顾客要退款时，先要订单号，没有订单号就不要承诺退款"></textarea>
+          <label>交接语</label>
+          <textarea name="handoff_message" style="width:100%;min-height:70px;" placeholder="无法回答时发给顾客的话"></textarea>
+          <p class="tip">未填写关键词时使用系统默认规则。人工客服链接仍会附在交接语后面。保存后立即生效。</p>
+          <div class="br"><button class="btn bp" type="submit">保存回复规则</button></div>
         </form>
+      </div>
+    </div>
+
+    <div class="page" id="page-faq">
+      <div class="page-title"><i class="fas fa-comment-dots"></i> 标准问答</div>
+      <div class="page-sub">命中后直接回复原文，不再调用大模型。候选问答需要审核后才会生效。</div>
+      <div class="card">
+        <div class="fg">
+          <label>问题</label>
+          <input id="faq-q" placeholder="例如：什么时候发货" />
+          <label>答案</label>
+          <textarea id="faq-a" style="width:100%;min-height:80px;" placeholder="直接发给顾客的原文"></textarea>
+          <label>关键词</label>
+          <input id="faq-k" placeholder="用逗号分隔，例如：发货时间,什么时候发货" />
+        </div>
+        <p class="tip">少于 2 个字的关键词不会参与匹配。没有把握命中时，会继续走知识库。</p>
+        <div class="br"><button class="btn bp" type="button" onclick="saveFaq()">添加标准问答</button></div>
+        <div id="faq-list" style="margin-top:16px;"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><i class="fas fa-lightbulb"></i> 从人工回复提取候选</div>
+        <p class="tip">只读取客服人工回复过的最近对话，生成待审核问答。不会自动对顾客生效。</p>
+        <div class="br"><button class="btn bt" type="button" onclick="extractFaqs()">提取候选</button></div>
+        <div id="faq-suggest" style="margin-top:16px;"></div>
       </div>
     </div>
   </div>
@@ -397,6 +455,7 @@ function nav(id) {
   localStorage.setItem('tab', id);
   if (id === 'inbox') startInbox();
   else stopInbox();
+  if (id === 'faq') loadFaqs();
 }
 function stopInbox() {
   if (inboxState.timer) clearInterval(inboxState.timer);
@@ -451,7 +510,7 @@ function refreshVisitors() {
       return;
     }
     var signature = visitors.map(function(item) {
-      return item.session_id + '|' + item.preview + '|' + item.waiting + '|' + (item.session_id === inboxState.sessionId);
+      return item.session_id + '|' + item.preview + '|' + item.reason_label + '|' + item.waiting + '|' + (item.session_id === inboxState.sessionId);
     }).join('\n');
     if (list.dataset.sig === signature) return;
     list.dataset.sig = signature;
@@ -462,14 +521,15 @@ function refreshVisitors() {
       return '<button type="button" class="visitor' + active + '" data-session="' + escapeText(item.session_id) + '">' +
         '<span class="avatar" style="background:hsl(' + hueOf(item.session_id) + ' 62% 48%)">' + escapeText(mark) + '<i></i></span>' +
         '<span class="visitor-meta"><span class="visitor-row"><span class="visitor-name">' + escapeText(item.label) + '</span></span>' +
-        '<span class="visitor-preview' + wait + '">' + escapeText(item.preview) + '</span></span></button>';
+        '<span class="visitor-preview' + wait + '">' + escapeText(item.reason_label ? item.reason_label + ' · ' + item.preview : item.preview) + '</span></span></button>';
     }).join('');
   }).catch(function() {});
 }
-function setChatHeader(label, status) {
+function setChatHeader(label, status, reason) {
   inboxState.status = status || 'active';
   document.getElementById('chat-title').textContent = label || '选择一位访客';
-  document.getElementById('chat-state').textContent = status === 'human' ? '人工接待中，访客端会暂停 AI 自动回复' : '在线 · 可查看历史并主动发消息';
+  var state = status === 'human' ? '人工接待中' + (reason ? ' · ' + reason : '') + '，访客端会暂停 AI 自动回复' : '在线 · 可查看历史并主动发消息';
+  document.getElementById('chat-state').textContent = state;
   document.getElementById('release-ai').hidden = status !== 'human';
 }
 function openVisitor(sessionId) {
@@ -496,7 +556,7 @@ function appendBubble(message) {
   if (placeholder) placeholder.remove();
   var mine = message.role !== 'user';
   var ai = mine && message.source !== 'staff' && message.source !== 'telegram';
-  var who = message.role === 'user' ? '访客' : (message.source === 'staff' ? '我' : (message.source === 'telegram' ? 'Telegram' : 'AI'));
+  var who = message.role === 'user' ? '访客' : (message.source === 'staff' ? '我' : (message.source === 'telegram' ? 'Telegram' : (message.source === 'faq' ? '标准问答' : (message.source === 'order' || message.source === 'logistics' ? '查询' : 'AI'))));
   var el = document.createElement('div');
   el.className = 'bubble ' + (ai ? 'ai' : (mine ? 'right' : 'left'));
   var whoEl = document.createElement('span');
@@ -537,7 +597,7 @@ function refreshMessages(initial) {
   if (!initial && inboxState.afterId > 0) url += '&after_id=' + encodeURIComponent(String(inboxState.afterId));
   return inboxJson(url).then(function(data) {
     if (requested !== inboxState.sessionId || !data || data.code !== 200 || !data.data) return;
-    setChatHeader(data.data.label, data.data.status);
+    setChatHeader(data.data.label, data.data.status, data.data.reason_label);
     var messages = data.data.messages || [];
     if (initial && !messages.length) {
       document.getElementById('thread').innerHTML = '<div class="chat-placeholder"><i class="fas fa-paper-plane"></i>还没有历史消息。发送第一句，访客会在网页客服里收到。</div>';
@@ -580,6 +640,103 @@ function releaseToAi() {
   }).then(function(data) {
     if (data.data) setChatHeader(document.getElementById('chat-title').textContent, data.data.status);
   }).catch(function() {});
+}
+function runPlayground() {
+  var input = document.getElementById('play-q');
+  var out = document.getElementById('play-out');
+  var button = document.getElementById('play-btn');
+  var message = input.value.trim();
+  if (!message) { out.textContent = '请先输入一句顾客的话。'; return; }
+  button.disabled = true;
+  out.textContent = '正在试答…';
+  inboxJson('/admin/api/playground', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: message })
+  }).then(function(data) {
+    button.disabled = false;
+    if (!data || data.code !== 200) { out.textContent = (data && data.msg) || '试答失败'; return; }
+    var item = data.data || {};
+    var lines = [];
+    lines.push(item.reply || '（没有回复）');
+    if (item.handoff) lines.push('转人工：' + (item.reason_label || item.reason || '是'));
+    if (item.detail) lines.push('依据：' + item.detail);
+    out.textContent = lines.join('\n');
+  }).catch(function() {
+    button.disabled = false;
+    out.textContent = '试答失败';
+  });
+}
+function loadFaqs() {
+  return inboxJson('/admin/api/faqs').then(function(data) {
+    var faqs = (data.data && data.data.faqs) || [];
+    var suggestions = (data.data && data.data.suggestions) || [];
+    var list = document.getElementById('faq-list');
+    list.innerHTML = faqs.length ? faqs.map(function(item) {
+      return '<div style="padding:10px 0;border-top:1px solid var(--border);">' +
+        '<strong>' + escapeText(item.question) + '</strong>' + (item.enabled ? '' : ' <span class="badge boff">已停用</span>') +
+        '<div style="margin:6px 0;white-space:pre-wrap;">' + escapeText(item.answer) + '</div>' +
+        '<div style="color:var(--muted);font-size:12px;">' + escapeText(item.keywords || '无关键词') + '</div>' +
+        '<div class="br"><button class="btn bt" type="button" onclick="toggleFaq(' + Number(item.id) + ',' + (item.enabled ? 'false' : 'true') + ')">' + (item.enabled ? '停用' : '启用') + '</button>' +
+        '<button class="btn bt" type="button" onclick="deleteFaq(' + Number(item.id) + ')">删除</button></div></div>';
+    }).join('') : '<div class="empty-note">还没有标准问答。</div>';
+    var box = document.getElementById('faq-suggest');
+    box.innerHTML = suggestions.length ? suggestions.map(function(item) {
+      return '<div style="padding:10px 0;border-top:1px solid var(--border);">' +
+        '<strong>' + escapeText(item.question) + '</strong>' +
+        '<div style="margin:6px 0;white-space:pre-wrap;">' + escapeText(item.answer) + '</div>' +
+        '<div class="br"><button class="btn bp" type="button" onclick="approveFaq(' + Number(item.id) + ')">通过并启用</button>' +
+        '<button class="btn bt" type="button" onclick="dismissFaq(' + Number(item.id) + ')">忽略</button></div></div>';
+    }).join('') : '<div class="empty-note">没有待审核的候选。</div>';
+  }).catch(function() {});
+}
+function saveFaq() {
+  var question = document.getElementById('faq-q').value.trim();
+  var answer = document.getElementById('faq-a').value.trim();
+  var keywords = document.getElementById('faq-k').value.trim();
+  inboxJson('/admin/api/faqs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: question, answer: answer, keywords: keywords })
+  }).then(function(data) {
+    if (!data || data.code !== 200) { alert((data && data.msg) || '保存失败'); return; }
+    if (data.data && data.data.warning) alert(data.data.warning);
+    document.getElementById('faq-q').value = '';
+    document.getElementById('faq-a').value = '';
+    document.getElementById('faq-k').value = '';
+    loadFaqs();
+  }).catch(function() {});
+}
+function toggleFaq(id, enabled) {
+  inboxJson('/admin/api/faqs/toggle', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: id, enabled: enabled })
+  }).then(loadFaqs).catch(function() {});
+}
+function deleteFaq(id) {
+  if (!confirm('删除这条标准问答？')) return;
+  inboxJson('/admin/api/faqs/delete', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: id })
+  }).then(loadFaqs).catch(function() {});
+}
+function extractFaqs() {
+  inboxJson('/admin/api/faq-suggestions/extract', { method: 'POST' }).then(function(data) {
+    if (data && data.data) alert('新提取 ' + data.data.added + ' 条候选');
+    loadFaqs();
+  }).catch(function() {});
+}
+function approveFaq(id) {
+  inboxJson('/admin/api/faq-suggestions/approve', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: id })
+  }).then(loadFaqs).catch(function() {});
+}
+function dismissFaq(id) {
+  inboxJson('/admin/api/faq-suggestions/dismiss', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: id })
+  }).then(loadFaqs).catch(function() {});
 }
 function confirmCleanup(form) {
   var sel = form.querySelector('select[name="cleanup_days"]');

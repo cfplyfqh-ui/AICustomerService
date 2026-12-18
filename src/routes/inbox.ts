@@ -1,6 +1,7 @@
 import type { Hono } from "hono";
 import { readUser } from "../auth";
-import { addChatMessage, ensureChatSession, getChatHistory, getChatSessionStatus, getRecentChatMessages, listOnlineVisitors, setChatSessionStatus } from "../db";
+import { handoffLabel } from "../assist";
+import { addChatMessage, clearHandoff, ensureChatSession, getChatHistory, getChatSessionMeta, getRecentChatMessages, listOnlineVisitors, markHandoff } from "../db";
 import { readJson } from "../http";
 import { isSafeSessionId, ONLINE_SECONDS, previewText, safeMediaPath, visitorLabel } from "../inbox";
 import { mediaUrl } from "../media";
@@ -35,6 +36,7 @@ export function registerInbox(app: App): void {
           status: item.status || "active",
           last_seen_at: item.last_seen_at,
           preview: previewText(item.last_type, item.last_content),
+          reason_label: item.status === "human" ? handoffLabel(item.handoff_reason) : "",
           waiting: item.last_role === "user",
         })),
       },
@@ -45,8 +47,8 @@ export function registerInbox(app: App): void {
     if (!await readUser(c)) return c.json({ code: 401, msg: "未登录" }, 401);
     const sessionId = (c.req.query("session_id") || "").trim();
     if (!isSafeSessionId(sessionId)) return c.json({ code: 400, msg: "无效会话" });
-    const status = await getChatSessionStatus(c.env.DB, sessionId);
-    if (!status) return c.json({ code: 404, msg: "会话不存在" });
+    const meta = await getChatSessionMeta(c.env.DB, sessionId);
+    if (!meta) return c.json({ code: 404, msg: "会话不存在" });
     const afterId = Number.parseInt(c.req.query("after_id") || "0", 10) || 0;
     const rows = afterId > 0
       ? await getChatHistory(c.env.DB, sessionId, afterId, 100)
@@ -54,7 +56,8 @@ export function registerInbox(app: App): void {
     return c.json({
       code: 200,
       data: {
-        status,
+        status: meta.status,
+        reason_label: meta.status === "human" ? handoffLabel(meta.handoff_reason) : "",
         label: visitorLabel(sessionId),
         messages: rows.map(presentMessage),
       },
@@ -69,11 +72,11 @@ export function registerInbox(app: App): void {
     if (!isSafeSessionId(sessionId)) return c.json({ code: 400, msg: "无效会话" });
     if (!content) return c.json({ code: 400, msg: "请输入消息" });
     if (content.length > 2000) return c.json({ code: 400, msg: "消息不能超过 2000 字" });
-    const status = await getChatSessionStatus(c.env.DB, sessionId);
-    if (!status) return c.json({ code: 404, msg: "会话不存在" });
+    const meta = await getChatSessionMeta(c.env.DB, sessionId);
+    if (!meta) return c.json({ code: 404, msg: "会话不存在" });
     await ensureChatSession(c.env.DB, sessionId);
     const messageId = await addChatMessage(c.env.DB, sessionId, "assistant", content, "staff");
-    await setChatSessionStatus(c.env.DB, sessionId, "human");
+    await markHandoff(c.env.DB, sessionId, "agent_takeover");
     try {
       await forwardAssistantMessage(c.env.DB, sessionId, content, "[客服]");
     } catch (error) {
@@ -87,9 +90,9 @@ export function registerInbox(app: App): void {
     const body = await readJson(c);
     const sessionId = String(body.session_id || "").trim();
     if (!isSafeSessionId(sessionId)) return c.json({ code: 400, msg: "无效会话" });
-    const status = await getChatSessionStatus(c.env.DB, sessionId);
-    if (!status) return c.json({ code: 404, msg: "会话不存在" });
-    await setChatSessionStatus(c.env.DB, sessionId, "active");
+    const meta = await getChatSessionMeta(c.env.DB, sessionId);
+    if (!meta) return c.json({ code: 404, msg: "会话不存在" });
+    await clearHandoff(c.env.DB, sessionId);
     return c.json({ code: 200, data: { status: "active" } });
   });
 }

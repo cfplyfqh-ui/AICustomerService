@@ -25,6 +25,14 @@ export const DEFAULT_SETTINGS: Settings = {
   memory_summary_max_chars: 200,
   memory_history_window: 10,
   memory_rag_tail_chars: 300,
+  guardrails_text: "",
+  guidelines_text: "",
+  scenarios_text: "",
+  handoff_message: "这个问题我暂时无法准确回答，已为您转接人工客服，请稍候。",
+  order_api_url: "",
+  order_api_token: "",
+  logistics_api_url: "",
+  logistics_api_token: "",
   last_api_status: "unknown",
   last_api_message: "尚未检测",
   last_api_checked_at: "",
@@ -57,6 +65,8 @@ export function normalizeSettings(input: Partial<Settings> | null | undefined): 
   const textKeys: (keyof Settings)[] = [
     "douyin_app_key", "douyin_app_secret", "douyin_access_token", "wechat_token",
     "api_key", "api_base", "intent_rules_text", "human_service_url",
+    "guardrails_text", "guidelines_text", "scenarios_text", "handoff_message",
+    "order_api_url", "order_api_token", "logistics_api_url", "logistics_api_token",
     "telegram_bot_token", "telegram_group_id", "telegram_webhook_secret", "telegram_webhook_url",
     "last_api_status", "last_api_message", "last_api_checked_at",
   ];
@@ -117,6 +127,14 @@ export function collectSettings(form: FormValues, current: Settings): Settings {
     memory_summary_max_chars: intField(form, "memory_summary_max_chars", current.memory_summary_max_chars, 80, 1000),
     memory_history_window: intField(form, "memory_history_window", current.memory_history_window, 4, 30),
     memory_rag_tail_chars: intField(form, "memory_rag_tail_chars", current.memory_rag_tail_chars, 100, 2000),
+    guardrails_text: textField(form, "guardrails_text", current.guardrails_text),
+    guidelines_text: textField(form, "guidelines_text", current.guidelines_text),
+    scenarios_text: textField(form, "scenarios_text", current.scenarios_text),
+    handoff_message: textField(form, "handoff_message", current.handoff_message),
+    order_api_url: textField(form, "order_api_url", current.order_api_url),
+    order_api_token: textField(form, "order_api_token", current.order_api_token),
+    logistics_api_url: textField(form, "logistics_api_url", current.logistics_api_url),
+    logistics_api_token: textField(form, "logistics_api_token", current.logistics_api_token),
   };
   for (const key of ["ai_enabled", "telegram_enabled", "memory_enabled"] as const) {
     if (!(key in form)) next[key] = current[key];

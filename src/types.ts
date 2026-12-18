@@ -30,6 +30,14 @@ export interface Settings {
   memory_summary_max_chars: number;
   memory_history_window: number;
   memory_rag_tail_chars: number;
+  guardrails_text: string;
+  guidelines_text: string;
+  scenarios_text: string;
+  handoff_message: string;
+  order_api_url: string;
+  order_api_token: string;
+  logistics_api_url: string;
+  logistics_api_token: string;
   last_api_status: string;
   last_api_message: string;
   last_api_checked_at: string;
@@ -50,4 +58,7 @@ export interface AiResult {
   reply: string;
   answered: boolean;
   reason: string;
+  handoff: boolean;
+  source: string;
+  detail: string;
 }

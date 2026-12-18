@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { registerAdmin } from "./routes/admin";
 import { registerChat } from "./routes/chat";
 import { registerInbox } from "./routes/inbox";
+import { registerKnowledge } from "./routes/knowledge";
 import { registerPlatforms } from "./routes/platforms";
 import type { Env } from "./types";
 
@@ -24,6 +25,7 @@ app.get("/", (c) => c.redirect("/admin"));
 
 registerAdmin(app);
 registerInbox(app);
+registerKnowledge(app);
 registerChat(app);
 registerPlatforms(app);
 
